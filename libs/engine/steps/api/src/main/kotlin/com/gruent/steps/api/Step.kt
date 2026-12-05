@@ -206,7 +206,17 @@ data class StepSpec(
   val configJson: String,
   val redaction: Redaction? = null,
   val compiledJson: String? = null,
-)
+  /**
+   * Hydrated connections by ID: the connection's attributes as JSON, with secret fields resolved. Only the
+   * connections the plan step references (`connectionRefs`) are present.
+   */
+  val connections: Map<String, String> = emptyMap(),
+) {
+  /** Connections hold resolved secrets, so only their IDs are printed. */
+  override fun toString(): String =
+    "StepSpec(stepId=$stepId, name=$name, pluginType=$pluginType, pluginVersion=$pluginVersion, configJson=$configJson, " +
+      "redaction=$redaction, compiledJson=$compiledJson, connections=${connections.keys})"
+}
 
 /**
  * Input fields that a step must redact before the input leaves the runtime, for example in logs. Paths use

@@ -16,6 +16,7 @@ dependencies {
   runtimeOnly(project(":libs:engine:steps:plugins:compare:v1"))
   runtimeOnly(project(":libs:engine:steps:plugins:transform:v1"))
   runtimeOnly(project(":libs:engine:steps:plugins:http-response:v1"))
+  runtimeOnly(project(":libs:engine:steps:plugins:relational-db:v1"))
 
   implementation(libs.kotlinx.serialization.json)
   implementation("io.nats:jnats:2.20.4")
@@ -40,6 +41,7 @@ dependencies {
   testImplementation(project(":libs:engine:steps:plugins:existence:v1"))
   testImplementation(project(":libs:engine:steps:plugins:http-source:v1"))
   testImplementation(project(":libs:engine:steps:plugins:http-response:v1"))
+  testImplementation(project(":libs:engine:steps:plugins:relational-db:v1"))
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

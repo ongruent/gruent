@@ -37,7 +37,7 @@ Models are embedded in the bundle. Connections are embedded with their sensitive
 - Fields such as client private keys are dropped.
 - Connections whose category has unknown sensitive fields are embedded without attributes. Runtimes load them by ID and revision instead.
 
-Runtimes resolve secret and certificate references with their own credentials when they apply a plan. Rotating a secret therefore changes no artifact. See the `plan.DependencyBundle` docs.
+Runtimes resolve secret and certificate references with their own credentials when they apply a plan. Rotating a secret therefore changes no artifact. See the `plan.DependencyBundle` docs. Runtime workers get Vault credentials from the controller's `RUNTIME_VAULT_ADDRESS`, `RUNTIME_VAULT_USERNAME` and `RUNTIME_VAULT_PASSWORD` (the `runtime-vault` Secret) and currently resolve secrets only; see `services/runtime/README.md`.
 
 ## Payload types
 
@@ -100,6 +100,8 @@ The `compare@1` conditional selects a model (`modelId`) and a list of `compariso
 The `transform@1` processing step maps its input to an output model (`outputModelId`, the step's output type). Its input type is inferred from the previous step like any other step's (the source's model, the output model of an upstream transform, passed through by conditionals), so it has no input model of its own. Each of its `mappings` sets one output field (`target`, e.g. `location.lat` or `values[].c`) from an input field (`source`: `device.id`, or `readings[].celsius` to map array items by index), a fixed value (`source: "$value"`, whose text `value` is typed by the output field: text, a number or true/false), or text with input fields (`source: "$template"`, `value: "Device {{device.id}}"`). The compiler checks every mapping against the output model and the inferred input type (`invalid_mapping` at `/config/mappings/<index>/<field>`), reports required output fields that nothing is mapped to (`unmapped_required_field`), and compiles the mappings into the plan step's `compiled` rules, marking targets the output model requires. If the input has no fields (a source without a model, or a signal), mappings that read input fields are reported as `untyped_transform_input`; fixed values still work. Node-only compilation (`CompileStep`) checks input fields only when an upstream type is given.
 
 The `http-response@1` action answers the request that started the execution with its `statusCode`, its input as the `body` (or none) and optional `headers`. It is only valid in a channel whose source is an `http-source` with `responseMode: sync` (`http_response_without_http_source`, `http_response_async_source`); the hub only lists it for channels with an HTTP source.
+
+The `relational-db@1` action runs a SQL `statement` against a connection of its `engine` (only `POSTGRES_SERVER` for now; other engines are later drivers). Input values are written as `{{input.device.id}}`. The compiler turns each into a bound parameter (`$1`, `$2`, …, reused for repeated values) in the plan step's `compiled` (`{"engine", "statement", "parameters"}`), so input values never become SQL text. Placeholders in quotes or comments, `$` parameters and dollar quoting are rejected (`invalid_statement`), and with a typed input every value must exist (`unknown_variable`). `POSTGRES_SERVER` connections (created in the hub or with `POST /v1/connections`: `host`, `port` (default 5432), `database`, `username`, `sslMode` (default `prefer`) and `password`, the name of a space secret) embed their attributes with `password` as a secret reference.
 
 ## Routing table
 
