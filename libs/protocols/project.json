@@ -14,6 +14,9 @@
           }
         ]
       }
+    },
+    "test": {
+      "command": "go test -v ./libs/protocols/... -race"
     }
   },
   "tags": []

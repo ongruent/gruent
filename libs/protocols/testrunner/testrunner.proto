@@ -1,0 +1,220 @@
+syntax = "proto3";
+package testrunner;
+
+option go_package = "https://github.com/ongruent/gruent/libs/protocols/testrunner";
+
+import "google/protobuf/duration.proto";
+import "google/protobuf/timestamp.proto";
+
+// TestRunnerService executes duration-based load against one immutable channel plan revision.
+service TestRunnerService {
+  // StartRun validates and queues a run. runId is the idempotency identity supplied by the API.
+  rpc StartRun (StartRunRequest) returns (StartRunResponse) {}
+  rpc GetRun (GetRunRequest) returns (GetRunResponse) {}
+  // CancelRun requests cancellation. In-flight submissions may still settle before a terminal state.
+  rpc CancelRun (CancelRunRequest) returns (CancelRunResponse) {}
+}
+
+message StartRunRequest {
+  // API-generated idempotency identity. Retrying the same runId returns the existing run.
+  string runId = 1;
+  string orgId = 2;
+  string spaceId = 3;
+  string channelId = 4;
+  // Immutable "sha256:<64 hex>" plan fingerprint. Empty selects the published revision at start;
+  // every Run and Report always contains the resolved fingerprint.
+  string planFingerprint = 5;
+  // Payloads are selected deterministically in round-robin order.
+  repeated InputPayload payloads = 6;
+  google.protobuf.Duration duration = 7;
+  double maxRequestsPerSecond = 8;
+  LifecycleCurve lifecycleCurve = 9;
+  // Optional per-run safety ceiling. Zero uses the configured service ceiling; a larger value is
+  // invalid. A run whose planned inputs exceed the effective ceiling is rejected, never truncated.
+  uint64 maxTotalInputs = 10;
+}
+
+message InputPayload {
+  // Stable, unique identifier within this run.
+  string id = 1;
+  string contentType = 2;
+  // Raw HTTP request body. Each body is limited to 512 KiB by the external trigger endpoint.
+  bytes body = 3;
+}
+
+// PayloadDescriptor identifies an input without retaining its potentially sensitive body in status or
+// report artifacts.
+message PayloadDescriptor {
+  string id = 1;
+  string contentType = 2;
+  uint64 sizeBytes = 3;
+  string sha256 = 4;
+}
+
+// RunConfiguration is the fully resolved, immutable input to an execution.
+message RunConfiguration {
+  string orgId = 1;
+  string spaceId = 2;
+  string channelId = 3;
+  string planFingerprint = 4;
+  repeated PayloadDescriptor payloads = 5;
+  google.protobuf.Duration duration = 6;
+  double maxRequestsPerSecond = 7;
+  LifecycleCurve lifecycleCurve = 8;
+  uint64 maxTotalInputs = 9;
+  // Floor of the lifecycle curve's integral over duration. See PlannedInputs in contract.go.
+  uint64 plannedInputs = 10;
+}
+
+enum LifecycleCurve {
+  LIFECYCLE_CURVE_UNSPECIFIED = 0;
+  // r(x) = R throughout the run.
+  LIFECYCLE_CURVE_SQUARE = 1;
+  // r(x) = 1 + (R - 1)x.
+  LIFECYCLE_CURVE_LINEAR = 2;
+  // r(x) = 1 + (R - 1)x^2.
+  LIFECYCLE_CURVE_EASE_IN = 3;
+  // r(x) = 1 + (R - 1)(2x - x^2).
+  LIFECYCLE_CURVE_EASE_OUT = 4;
+}
+
+enum RunStatus {
+  RUN_STATUS_UNSPECIFIED = 0;
+  RUN_STATUS_QUEUED = 1;
+  RUN_STATUS_CHECKING_READINESS = 2;
+  RUN_STATUS_RUNNING = 3;
+  RUN_STATUS_CANCELLING = 4;
+  // The schedule finished, in-flight submissions settled, and the report was persisted.
+  RUN_STATUS_COMPLETED = 5;
+  RUN_STATUS_FAILED = 6;
+  RUN_STATUS_CANCELLED = 7;
+  // Execution stopped without a terminal result, for example because the service restarted.
+  RUN_STATUS_INTERRUPTED = 8;
+}
+
+enum ChannelReadiness {
+  CHANNEL_READINESS_UNSPECIFIED = 0;
+  CHANNEL_READINESS_UNKNOWN = 1;
+  CHANNEL_READINESS_PUBLISHED = 2;
+  CHANNEL_READINESS_UNPUBLISHED = 3;
+  CHANNEL_READINESS_ERROR = 4;
+}
+
+message Readiness {
+  ChannelReadiness status = 1;
+  // Immutable "sha256:<64 hex>" plan fingerprints from the desired deployment and runtime.
+  string desiredPlanFingerprint = 2;
+  string observedPlanFingerprint = 3;
+  google.protobuf.Timestamp checkedAt = 4;
+}
+
+message RunError {
+  string code = 1;
+  string message = 2;
+}
+
+message ReportRef {
+  // Storage reference, not a permanent URL. Authorized API endpoints control downloads.
+  string storageKey = 1;
+  string reportVersion = 2;
+}
+
+message Run {
+  string runId = 1;
+  RunConfiguration configuration = 2;
+  RunStatus status = 3;
+  google.protobuf.Timestamp createdAt = 4;
+  google.protobuf.Timestamp startedAt = 5;
+  google.protobuf.Timestamp finishedAt = 6;
+  RunError error = 7;
+  Readiness readiness = 8;
+  ReportSummary summary = 9;
+  ReportRef report = 10;
+}
+
+message StartRunResponse {
+  Run run = 1;
+}
+
+message GetRunRequest {
+  string runId = 1;
+}
+
+message GetRunResponse {
+  Run run = 1;
+}
+
+message CancelRunRequest {
+  string runId = 1;
+}
+
+message CancelRunResponse {
+  Run run = 1;
+}
+
+// Report is the canonical JSON artifact stored at ReportRef.storageKey. apiVersion is
+// "gruent.com/v1" and kind is "ChannelTestReport".
+message Report {
+  string apiVersion = 1;
+  string kind = 2;
+  Run run = 3;
+  LatencyMetrics latencyMs = 4;
+  // Optional consecutive one-second buckets for charts. Their attempt counters sum to the summary.
+  repeated TimeBucket buckets = 5;
+  // Bounded aggregate errors; raw response bodies are not retained.
+  repeated AggregatedError errors = 6;
+  DownstreamValidationStatus downstreamValidationStatus = 7;
+}
+
+message ReportSummary {
+  uint64 plannedInputs = 1;
+  uint64 scheduledInputs = 2;
+  uint64 attemptedInputs = 3;
+  // HTTP 2xx responses. For asynchronous triggers this means admitted, not downstream success.
+  uint64 acceptedInputs = 4;
+  // Non-2xx HTTP responses.
+  uint64 rejectedInputs = 5;
+  // Transport failures or missing responses.
+  uint64 submissionErrors = 6;
+  google.protobuf.Duration elapsed = 7;
+  double achievedRequestsPerSecond = 8;
+  double acceptedRequestsPerSecond = 9;
+  map<uint32, uint64> httpStatusCounts = 10;
+}
+
+// LatencyMetrics contains submission-attempt milliseconds: HTTP round-trip time when a response is
+// received, or elapsed time until a transport error. Asynchronous trigger values measure admission;
+// synchronous values include execution.
+message LatencyMetrics {
+  uint64 count = 1;
+  double min = 2;
+  double mean = 3;
+  double p50 = 4;
+  double p90 = 5;
+  double p95 = 6;
+  double p99 = 7;
+  double max = 8;
+}
+
+message TimeBucket {
+  google.protobuf.Duration offset = 1;
+  double targetRequestsPerSecond = 2;
+  uint64 attemptedInputs = 3;
+  uint64 acceptedInputs = 4;
+  uint64 rejectedInputs = 5;
+  uint64 submissionErrors = 6;
+  LatencyMetrics latencyMs = 7;
+}
+
+message AggregatedError {
+  string code = 1;
+  string message = 2;
+  uint64 count = 3;
+  google.protobuf.Timestamp firstOccurredAt = 4;
+  google.protobuf.Timestamp lastOccurredAt = 5;
+}
+
+enum DownstreamValidationStatus {
+  DOWNSTREAM_VALIDATION_STATUS_UNSPECIFIED = 0;
+  DOWNSTREAM_VALIDATION_STATUS_NOT_PERFORMED = 1;
+}
