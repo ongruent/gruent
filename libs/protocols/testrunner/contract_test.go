@@ -11,14 +11,14 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const testPlanVersion = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+const testPlanFingerprint = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
 func validRequest() *StartRunRequest {
 	return &StartRunRequest{
 		RunId: "run-1", OrgId: "org-1", SpaceId: "space-1", ChannelId: "channel-1",
-		PlanVersion: testPlanVersion,
-		Payloads:    []*InputPayload{{Id: "warm", ContentType: "application/json", Body: []byte(`{"ok":true}`)}},
-		Duration:    durationpb.New(60 * time.Second), MaxRequestsPerSecond: 10,
+		PlanFingerprint: testPlanFingerprint,
+		Payloads:        []*InputPayload{{Id: "warm", ContentType: "application/json", Body: []byte(`{"ok":true}`)}},
+		Duration:        durationpb.New(60 * time.Second), MaxRequestsPerSecond: 10,
 		LifecycleCurve: LifecycleCurve_LIFECYCLE_CURVE_LINEAR,
 	}
 }
@@ -100,7 +100,7 @@ func TestRequestValidation(t *testing.T) {
 		t.Fatal("expected duplicate payload ID rejection")
 	}
 	badRevision := validRequest()
-	badRevision.PlanVersion = "channel-updated-at"
+	badRevision.PlanFingerprint = "channel-updated-at"
 	if err := badRevision.Validate(1000); err == nil {
 		t.Fatal("expected mutable revision rejection")
 	}
@@ -108,7 +108,7 @@ func TestRequestValidation(t *testing.T) {
 
 func TestResolveConfigurationOmitsBodies(t *testing.T) {
 	t.Parallel()
-	configuration, err := ResolveConfiguration(validRequest(), testPlanVersion, 1000)
+	configuration, err := ResolveConfiguration(validRequest(), testPlanFingerprint, 1000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestResolveConfigurationRejectsRevisionDrift(t *testing.T) {
 }
 
 func validReport() *Report {
-	configuration, err := ResolveConfiguration(validRequest(), testPlanVersion, 1000)
+	configuration, err := ResolveConfiguration(validRequest(), testPlanFingerprint, 1000)
 	if err != nil {
 		panic(err)
 	}
@@ -167,7 +167,7 @@ func TestReportJSON(t *testing.T) {
 		Kind       string `json:"kind"`
 		Run        struct {
 			Configuration struct {
-				PlanVersion string `json:"planVersion"`
+				PlanFingerprint string `json:"planFingerprint"`
 			} `json:"configuration"`
 			Summary json.RawMessage `json:"summary"`
 		} `json:"run"`
@@ -177,7 +177,7 @@ func TestReportJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	if document.APIVersion != ReportAPIVersion || document.Kind != ReportKind ||
-		document.Run.Configuration.PlanVersion != testPlanVersion ||
+		document.Run.Configuration.PlanFingerprint != testPlanFingerprint ||
 		document.DownstreamValidationStatus != DownstreamValidationStatus_DOWNSTREAM_VALIDATION_STATUS_NOT_PERFORMED.String() ||
 		!strings.Contains(string(document.Run.Summary), `"httpStatusCounts"`) {
 		t.Fatalf("unexpected report JSON envelope: %s", encoded)

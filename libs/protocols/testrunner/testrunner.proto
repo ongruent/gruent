@@ -21,9 +21,9 @@ message StartRunRequest {
   string orgId = 2;
   string spaceId = 3;
   string channelId = 4;
-  // Immutable "sha256:<64 hex>" plan revision. Empty selects the published revision at start;
-  // every Run and Report always contains the resolved revision.
-  string planVersion = 5;
+  // Immutable "sha256:<64 hex>" plan fingerprint. Empty selects the published revision at start;
+  // every Run and Report always contains the resolved fingerprint.
+  string planFingerprint = 5;
   // Payloads are selected deterministically in round-robin order.
   repeated InputPayload payloads = 6;
   google.protobuf.Duration duration = 7;
@@ -56,7 +56,7 @@ message RunConfiguration {
   string orgId = 1;
   string spaceId = 2;
   string channelId = 3;
-  string planVersion = 4;
+  string planFingerprint = 4;
   repeated PayloadDescriptor payloads = 5;
   google.protobuf.Duration duration = 6;
   double maxRequestsPerSecond = 7;

@@ -24,7 +24,7 @@ const (
 	MaxAggregatedErrors = 100
 )
 
-var planVersionPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+var planFingerprintPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // IsTerminal reports whether no further execution is expected for the status.
 func (s RunStatus) IsTerminal() bool {
@@ -99,8 +99,8 @@ func (r *StartRunRequest) Validate(serviceMaxTotalInputs uint64) error {
 	if r.RunId == "" || r.OrgId == "" || r.SpaceId == "" || r.ChannelId == "" {
 		return errors.New("run, organization, space, and channel IDs are required")
 	}
-	if r.PlanVersion != "" && !planVersionPattern.MatchString(r.PlanVersion) {
-		return errors.New("plan revision must be sha256 followed by 64 lowercase hexadecimal characters")
+	if r.PlanFingerprint != "" && !planFingerprintPattern.MatchString(r.PlanFingerprint) {
+		return errors.New("plan fingerprint must be sha256 followed by 64 lowercase hexadecimal characters")
 	}
 	if len(r.Payloads) == 0 {
 		return errors.New("at least one input payload is required")
@@ -149,17 +149,17 @@ func EffectiveMaxTotalInputs(requested, service uint64) (uint64, error) {
 	return requested, nil
 }
 
-// ResolveConfiguration pins the plan revision and converts raw payloads to non-sensitive descriptors.
-// planVersion is required even when the request omitted it: the caller resolves the published revision.
-func ResolveConfiguration(r *StartRunRequest, planVersion string, serviceMaxTotalInputs uint64) (*RunConfiguration, error) {
+// ResolveConfiguration pins the plan fingerprint and converts raw payloads to non-sensitive descriptors.
+// planFingerprint is required even when the request omitted it: the caller resolves the published revision.
+func ResolveConfiguration(r *StartRunRequest, planFingerprint string, serviceMaxTotalInputs uint64) (*RunConfiguration, error) {
 	if err := r.Validate(serviceMaxTotalInputs); err != nil {
 		return nil, err
 	}
-	if !planVersionPattern.MatchString(planVersion) {
-		return nil, errors.New("resolved plan revision must be an immutable sha256 digest")
+	if !planFingerprintPattern.MatchString(planFingerprint) {
+		return nil, errors.New("resolved plan fingerprint must be an immutable sha256 digest")
 	}
-	if r.PlanVersion != "" && r.PlanVersion != planVersion {
-		return nil, errors.New("resolved plan revision differs from the requested revision")
+	if r.PlanFingerprint != "" && r.PlanFingerprint != planFingerprint {
+		return nil, errors.New("resolved plan fingerprint differs from the requested fingerprint")
 	}
 	ceiling, _ := EffectiveMaxTotalInputs(r.MaxTotalInputs, serviceMaxTotalInputs)
 	planned, _ := PlannedInputs(r.Duration.AsDuration(), r.MaxRequestsPerSecond, r.LifecycleCurve)
@@ -176,7 +176,7 @@ func ResolveConfiguration(r *StartRunRequest, planVersion string, serviceMaxTota
 		OrgId:                r.OrgId,
 		SpaceId:              r.SpaceId,
 		ChannelId:            r.ChannelId,
-		PlanVersion:          planVersion,
+		PlanFingerprint:      planFingerprint,
 		Payloads:             descriptors,
 		Duration:             durationpb.New(r.Duration.AsDuration()),
 		MaxRequestsPerSecond: r.MaxRequestsPerSecond,
