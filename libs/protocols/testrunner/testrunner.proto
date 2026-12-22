@@ -102,8 +102,9 @@ enum ChannelReadiness {
 
 message Readiness {
   ChannelReadiness status = 1;
-  string desiredVersion = 2;
-  string observedVersion = 3;
+  // Immutable "sha256:<64 hex>" plan fingerprints from the desired deployment and runtime.
+  string desiredPlanFingerprint = 2;
+  string observedPlanFingerprint = 3;
   google.protobuf.Timestamp checkedAt = 4;
 }
 

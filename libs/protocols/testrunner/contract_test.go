@@ -1,6 +1,7 @@
 package testrunner
 
 import (
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -161,16 +162,25 @@ func TestReportJSON(t *testing.T) {
 	if strings.Contains(string(encoded), "ok") || strings.Contains(string(encoded), "body") {
 		t.Fatalf("report retained raw payload data: %s", encoded)
 	}
-	for _, field := range []string{
-		`"apiVersion":  "gruent.com/v1"`,
-		`"kind":  "ChannelTestReport"`,
-		`"planVersion":  "` + testPlanVersion + `"`,
-		`"downstreamValidationStatus":  "DOWNSTREAM_VALIDATION_STATUS_NOT_PERFORMED"`,
-		`"httpStatusCounts":  {`,
-	} {
-		if !strings.Contains(string(encoded), field) {
-			t.Errorf("report JSON is missing %s:\n%s", field, encoded)
-		}
+	var document struct {
+		APIVersion string `json:"apiVersion"`
+		Kind       string `json:"kind"`
+		Run        struct {
+			Configuration struct {
+				PlanVersion string `json:"planVersion"`
+			} `json:"configuration"`
+			Summary json.RawMessage `json:"summary"`
+		} `json:"run"`
+		DownstreamValidationStatus string `json:"downstreamValidationStatus"`
+	}
+	if err := json.Unmarshal(encoded, &document); err != nil {
+		t.Fatal(err)
+	}
+	if document.APIVersion != ReportAPIVersion || document.Kind != ReportKind ||
+		document.Run.Configuration.PlanVersion != testPlanVersion ||
+		document.DownstreamValidationStatus != DownstreamValidationStatus_DOWNSTREAM_VALIDATION_STATUS_NOT_PERFORMED.String() ||
+		!strings.Contains(string(document.Run.Summary), `"httpStatusCounts"`) {
+		t.Fatalf("unexpected report JSON envelope: %s", encoded)
 	}
 	decoded, err := UnmarshalReport(encoded)
 	if err != nil {
