@@ -12,6 +12,7 @@
 #   all (default)  the runtime cluster, then the backend, then the frontend
 #   backend        the runtime cluster, then the backend services
 #   frontend       the frontend apps only
+#   e2e            the backend, then the optional E2E test service
 
 set -euo pipefail
 
@@ -26,6 +27,7 @@ COMPOSE=(docker compose -f "$SCRIPT_DIR/docker-compose.yaml")
 # and controller start. Both load their configuration from Vault on startup.
 SUPPORTING_SERVICES=(postgres redis nats vault clickhouse otel-collector minio inbucket)
 BACKEND_APPS=(controller http-api)
+E2E_APPS=(e2e)
 FRONTEND_APPS=(hub site)
 
 log() {
@@ -38,7 +40,7 @@ fail() {
 }
 
 usage() {
-    echo "Usage: $0 {up|down} [--profile=all|backend|frontend]" >&2
+    echo "Usage: $0 {up|down} [--profile=all|backend|frontend|e2e]" >&2
     echo "       $0 check" >&2
     exit 1
 }
@@ -99,6 +101,12 @@ start_backend() {
     log "Backend is ready: API http://localhost:9001, controller localhost:9002"
 }
 
+start_e2e() {
+    log "Starting the optional E2E test service"
+    "${COMPOSE[@]}" --profile backend --profile e2e up --build --detach --wait --wait-timeout 900 "${E2E_APPS[@]}"
+    log "E2E test service is ready on localhost:9004"
+}
+
 start_frontend() {
     local app
     for app in "${FRONTEND_APPS[@]}"; do
@@ -123,6 +131,11 @@ up() {
         start_runtime
         start_backend
         ;;
+    e2e)
+        start_runtime
+        start_backend
+        start_e2e
+        ;;
     frontend)
         start_frontend
         ;;
@@ -137,6 +150,10 @@ down() {
         ;;
     backend)
         "${COMPOSE[@]}" --profile backend down
+        "$RUNTIME_CTL" down
+        ;;
+    e2e)
+        "${COMPOSE[@]}" --profile backend --profile e2e down
         "$RUNTIME_CTL" down
         ;;
     frontend)
@@ -163,8 +180,8 @@ while [ "$#" -gt 0 ]; do
 done
 
 case "$profile" in
-all | backend | frontend) ;;
-*) fail "unknown profile '$profile'; expected all, backend, or frontend" ;;
+all | backend | frontend | e2e) ;;
+*) fail "unknown profile '$profile'; expected all, backend, frontend, or e2e" ;;
 esac
 
 case "$command" in

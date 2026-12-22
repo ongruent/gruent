@@ -2,6 +2,7 @@
 # ./ctl.sh). Services are grouped with Compose profiles:
 #   - backend:  the API, the controller, and their supporting services
 #   - frontend: the hub and site Next.js dev servers
+#   - e2e:      the optional channel test service (started in addition to the backend)
 #
 # Runtime workers are not part of this stack. They run in the local kind
 # cluster that `pnpm nx start platform` creates first (see
@@ -152,6 +153,42 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    restart: "no"
+
+  e2e:
+    profiles: [e2e]
+    container_name: e2e
+    build:
+      context: ../../..
+      dockerfile: services/e2e/deploy/development/Dockerfile
+    image: gruent-e2e:local
+    ports:
+      - "9004:9004"
+    volumes:
+      - ../../..:/gruent
+      - go_deps_cache:/go/pkg/mod
+    networks:
+      - gruent_network
+    env_file:
+      - .env
+    environment:
+      - ENVIRONMENT=development
+      - API_VAULT_USERNAME=e2e
+      - API_VAULT_PASSWORD=gruent
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9004"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 10m
+      start_interval: 2s
+    depends_on:
+      controller:
+        condition: service_healthy
+      vault:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
     restart: "no"
 
   nats:
