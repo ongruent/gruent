@@ -34,6 +34,7 @@ type Controller interface {
 type Result struct {
 	Configuration *testrunner.RunConfiguration
 	Readiness     *testrunner.Readiness
+	deployment    *controller.Deployment
 }
 
 // Error is a publication or readiness failure suitable for a Run's error field.
@@ -65,11 +66,19 @@ func New(controllerClient Controller) *Checker {
 	return &Checker{controller: controllerClient, pollInterval: defaultPollInterval, now: time.Now}
 }
 
-// Prepare validates the request and polls the existing deployment until the runtime acknowledges
-// the exact selected plan. It never changes the channel's publication state. The caller must not
-// send inputs unless it succeeds. A non-nil Result can accompany an error and contains the latest
-// readiness details for the run.
+// Prepare resolves the request and waits for readiness in one call.
 func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunRequest, maxTotalInputs uint64) (*Result, error) {
+	result, err := c.Resolve(ctx, request, maxTotalInputs)
+	if err != nil {
+		return result, err
+	}
+	return c.Wait(ctx, result)
+}
+
+// Resolve validates the request, selects the published plan, and captures its initial readiness.
+// Unlike Prepare, it does not wait for the runtime. This lets lifecycle admission return a fully
+// resolved queued run without retaining the short-lived StartRun RPC context.
+func (c *Checker) Resolve(ctx context.Context, request *testrunner.StartRunRequest, maxTotalInputs uint64) (*Result, error) {
 	if err := request.Validate(maxTotalInputs); err != nil {
 		return nil, newError(ErrorCodeInvalidRequest, err.Error(), err)
 	}
@@ -84,7 +93,7 @@ func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunReque
 			fmt.Sprintf("check readiness for channel %s: %s", channelID, status.Convert(err).Message()), err)
 	}
 
-	result := &Result{Readiness: c.observation(current)}
+	result := &Result{Readiness: c.observation(current), deployment: current.GetDeployment()}
 	selected, failure := selectedPlan(channelID, request.GetPlanFingerprint(), result.Readiness, current.GetDeployment())
 	if failure != nil {
 		return result, failure
@@ -94,9 +103,33 @@ func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunReque
 		return result, newError(ErrorCodeInvalidRequest, err.Error(), err)
 	}
 	result.Configuration = configuration
+	return result, nil
+}
 
+// Wait polls the existing deployment until the runtime acknowledges the exact selected plan. It
+// never changes publication state. The caller must not send inputs unless it succeeds. A non-nil
+// Result can accompany an error and contains the latest readiness details for the run.
+func (c *Checker) Wait(ctx context.Context, result *Result) (*Result, error) {
+	if result == nil || result.Configuration == nil {
+		return result, newError(ErrorCodeInvalidRequest, "a resolved run configuration is required", nil)
+	}
+	channelID := result.Configuration.GetChannelId()
+	selected := result.Configuration.GetPlanFingerprint()
+	current, err := c.controller.Status(ctx, &controller.StatusRequest{ChannelId: channelID})
+	if err != nil {
+		if ctx.Err() != nil {
+			return result, readinessContextError(channelID, selected, ctx.Err())
+		}
+		return result, newError(ErrorCodeReadinessFailed,
+			fmt.Sprintf("check readiness for channel %s: %s", channelID, status.Convert(err).Message()), err)
+	}
+	result.Readiness = c.observation(current)
+	result.deployment = current.GetDeployment()
 	for {
-		if failure := observationFailure(channelID, selected, result.Readiness, current.GetDeployment()); failure != nil {
+		if ctx.Err() != nil {
+			return result, readinessContextError(channelID, selected, ctx.Err())
+		}
+		if failure := observationFailure(channelID, selected, result.Readiness, result.deployment); failure != nil {
 			return result, failure
 		}
 		if ready(result.Readiness, selected) {
@@ -112,16 +145,11 @@ func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunReque
 				default:
 				}
 			}
-			code := ErrorCodeReadinessCanceled
-			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-				code = ErrorCodeReadinessTimeout
-			}
-			return result, newError(code,
-				fmt.Sprintf("channel %s did not become ready with plan %s: %s", channelID, selected, ctx.Err()), ctx.Err())
+			return result, readinessContextError(channelID, selected, ctx.Err())
 		case <-timer.C:
 		}
 
-		current, err = c.controller.Status(ctx, &controller.StatusRequest{ChannelId: channelID})
+		current, err := c.controller.Status(ctx, &controller.StatusRequest{ChannelId: channelID})
 		if err != nil {
 			if ctx.Err() != nil {
 				continue
@@ -130,7 +158,17 @@ func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunReque
 				fmt.Sprintf("check readiness for channel %s: %s", channelID, status.Convert(err).Message()), err)
 		}
 		result.Readiness = c.observation(current)
+		result.deployment = current.GetDeployment()
 	}
+}
+
+func readinessContextError(channelID, selected string, err error) *Error {
+	code := ErrorCodeReadinessCanceled
+	if errors.Is(err, context.DeadlineExceeded) {
+		code = ErrorCodeReadinessTimeout
+	}
+	return newError(code,
+		fmt.Sprintf("channel %s did not become ready with plan %s: %s", channelID, selected, err), err)
 }
 
 func selectedPlan(channelID, requested string, observation *testrunner.Readiness, deployment *controller.Deployment) (string, error) {

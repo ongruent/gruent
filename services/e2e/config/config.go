@@ -17,6 +17,7 @@ type Config struct {
 	ServerPort              int
 	ControllerGRPCServerURL string
 	MaxTotalInputs          uint64
+	MaxConcurrentRuns       int
 	OtelCollectorEndpoint   string
 }
 
@@ -28,6 +29,7 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 			ServerPort:              9004,
 			ControllerGRPCServerURL: "127.0.0.1:9002",
 			MaxTotalInputs:          10000,
+			MaxConcurrentRuns:       2,
 		}, nil
 	}
 
@@ -55,10 +57,12 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 	}
 
 	maxTotalInputs := client.GetIntFromMap(values, "E2E_MAX_TOTAL_INPUTS")
+	maxConcurrentRuns := client.GetIntFromMap(values, "E2E_MAX_CONCURRENT_RUNS")
 	configuration := &Config{
 		LogLevel:                client.GetStringFromMap(values, "LOG_LEVEL"),
 		ServerPort:              client.GetIntFromMap(values, "E2E_SERVER_PORT"),
 		ControllerGRPCServerURL: client.GetStringFromMap(values, "CONTROLLER_GRPC_SERVER_URL"),
+		MaxConcurrentRuns:       maxConcurrentRuns,
 		OtelCollectorEndpoint:   client.GetStringFromMap(values, "OTEL_COLLECTOR_ENDPOINT"),
 	}
 	if configuration.ServerPort <= 0 || configuration.ServerPort > 65535 {
@@ -69,6 +73,9 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 	}
 	if maxTotalInputs <= 0 {
 		return nil, errors.New("E2E_MAX_TOTAL_INPUTS must be positive")
+	}
+	if maxConcurrentRuns <= 0 {
+		return nil, errors.New("E2E_MAX_CONCURRENT_RUNS must be positive")
 	}
 	configuration.MaxTotalInputs = uint64(maxTotalInputs)
 	return configuration, nil
