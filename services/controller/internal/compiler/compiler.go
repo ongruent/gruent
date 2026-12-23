@@ -69,6 +69,17 @@ type Result struct {
 	Artifacts *Artifacts
 }
 
+// InputTarget is the public submission metadata for a channel's single HTTP source.
+type InputTarget struct {
+	ChannelID               string
+	PlanFingerprint         string
+	Method                  string
+	ResponseMode            string
+	TimeoutMs               int64
+	MaxConcurrentExecutions int32
+	MaxQueuedExecutions     int32
+}
+
 // HasErrors reports whether any diagnostic is an error.
 func (r *Result) HasErrors() bool {
 	return hasErrors(r.Diagnostics)
@@ -128,6 +139,31 @@ func Compile(ctx context.Context, input Input, resolver Resolver) (*Result, erro
 		return nil, err
 	}
 	return c.run(ctx)
+}
+
+// ResolveInputTarget resolves the published channel's source binding without returning its raw
+// configuration or dependency details. Test-run submissions target the channel's canonical HTTP path.
+func ResolveInputTarget(ctx context.Context, input Input, resolver Resolver) (*InputTarget, error) {
+	result, err := Compile(ctx, input, resolver)
+	if err != nil {
+		return nil, err
+	}
+	if result.HasErrors() {
+		return nil, &Error{Diagnostics: result.Diagnostics}
+	}
+	if len(result.Artifacts.Routing.Bindings.HTTP) != 1 {
+		return nil, fmt.Errorf("channel %s must have exactly one HTTP source binding for input generation", input.ChannelID)
+	}
+	binding := result.Artifacts.Routing.Bindings.HTTP[0]
+	return &InputTarget{
+		ChannelID:               input.ChannelID,
+		PlanFingerprint:         result.Artifacts.EncodedPlan.Version,
+		Method:                  binding.Method,
+		ResponseMode:            binding.ResponseMode,
+		TimeoutMs:               binding.TimeoutMs,
+		MaxConcurrentExecutions: int32(result.Artifacts.Plan.Policies.Runtime.Concurrency.MaxConcurrentExecutions),
+		MaxQueuedExecutions:     int32(result.Artifacts.Plan.Policies.Runtime.Concurrency.MaxQueuedExecutions),
+	}, nil
 }
 
 type compilation struct {

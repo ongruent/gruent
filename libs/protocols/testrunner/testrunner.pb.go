@@ -30,9 +30,9 @@ const (
 	LifecycleCurve_LIFECYCLE_CURVE_SQUARE LifecycleCurve = 1
 	// r(x) = 1 + (R - 1)x.
 	LifecycleCurve_LIFECYCLE_CURVE_LINEAR LifecycleCurve = 2
-	// r(x) = 1 + (R - 1)x^2.
+	// Quadratic ease-in: r(x) = 1 + (R - 1)x^2.
 	LifecycleCurve_LIFECYCLE_CURVE_EASE_IN LifecycleCurve = 3
-	// r(x) = 1 + (R - 1)(2x - x^2).
+	// Quadratic ease-out: r(x) = 1 + (R - 1)(2x - x^2).
 	LifecycleCurve_LIFECYCLE_CURVE_EASE_OUT LifecycleCurve = 4
 )
 

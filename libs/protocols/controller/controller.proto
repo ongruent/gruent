@@ -12,6 +12,9 @@ service ControllerService {
   // Unpublish sets the desired state of the channel to unpublished.
   rpc Unpublish (UnpublishRequest) returns (UnpublishResponse) {}
   rpc Status (StatusRequest) returns (StatusResponse) {}
+  // InputTarget resolves the selected published channel's single HTTP source binding. This exposes
+  // submission routing, not connection credentials or raw channel configuration.
+  rpc InputTarget (InputTargetRequest) returns (InputTargetResponse) {}
   // Compile soft-compiles a channel or a single step: it runs publish-time validation and type
   // resolution and returns diagnostics and resolved types. It never uploads artifacts, records
   // deployment state, or contacts a runtime. Returns NOT_FOUND if the channel does not exist in the
@@ -81,6 +84,22 @@ message StatusResponse {
   ChannelStatus status = 1;
   // Unset if the channel was never published.
   Deployment deployment = 2;
+}
+
+message InputTargetRequest {
+  string channelId = 1;
+}
+
+message InputTargetResponse {
+  string channelId = 1;
+  // The selected plan fingerprint must match the prepared run configuration before any submission.
+  string planFingerprint = 2;
+  string method = 3;
+  // Sync submissions wait for execution; async submissions measure admission through the 202 response.
+  string responseMode = 4;
+  int64 timeoutMs = 5;
+  int32 maxConcurrentExecutions = 6;
+  int32 maxQueuedExecutions = 7;
 }
 
 enum ChannelStatus {

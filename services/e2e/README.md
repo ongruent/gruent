@@ -6,10 +6,12 @@ and publication do not depend on this service.
 
 `StartRun` resolves the immutable channel plan and queues a run. The lifecycle tracks readiness,
 progress, completion, failure, cancellation, and shutdown interruption, with bounded concurrent
-execution and idempotent status/cancellation reads. Input execution and report persistence plug into
-the lifecycle separately; until those backends are configured, accepted runs fail explicitly rather
-than reporting a false completion. Run history is in memory and unfinished runs are interrupted on
-service shutdown.
+execution and idempotent status/cancellation reads. The executor resolves the channel's published HTTP
+binding and dispatches its planned inputs on square, linear, quadratic ease-in, or quadratic ease-out
+schedules. It records attempted rates, HTTP acceptance/rejection, transport errors, latency, and
+one-second progress buckets. Report persistence plugs into the lifecycle separately; until that backend
+is configured, completed submissions fail explicitly at report persistence rather than reporting a false
+completion. Run history is in memory and unfinished runs are interrupted on service shutdown.
 
 ## Configuration
 
@@ -21,6 +23,7 @@ contact Vault.
 | --- | --- |
 | `E2E_SERVER_PORT` | gRPC listen port, normally `9004` |
 | `CONTROLLER_GRPC_SERVER_URL` | Controller gRPC endpoint |
+| `E2E_HTTP_API_BASE_URL` | HTTP API origin used for public channel trigger submissions |
 | `E2E_MAX_TOTAL_INPUTS` | Positive service-wide total-input safety ceiling |
 | `E2E_MAX_CONCURRENT_RUNS` | Positive limit for active readiness, execution, and reporting work |
 | `LOG_LEVEL` | Zerolog level |

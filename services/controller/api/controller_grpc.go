@@ -19,6 +19,7 @@ type Deployments interface {
 	Publish(ctx context.Context, channelID string) (deployments.State, error)
 	Unpublish(ctx context.Context, channelID string) (deployments.State, error)
 	Status(ctx context.Context, channelID string) (deployments.State, error)
+	InputTarget(ctx context.Context, channelID string) (*compiler.InputTarget, error)
 	CompileDraft(ctx context.Context, request deployments.DraftRequest) (*compiler.Result, error)
 	CompileStep(ctx context.Context, spaceID string, step []byte, upstream *types.Type) (*compiler.StepResult, error)
 }
@@ -101,6 +102,21 @@ func (c *controllerGRPC) Compile(ctx context.Context, request *pb.CompileRequest
 		return nil, grpcError(request.GetChannelId(), err)
 	}
 	return compileResponse(result.Diagnostics, result.Types, result.Artifacts)
+}
+
+func (c *controllerGRPC) InputTarget(ctx context.Context, request *pb.InputTargetRequest) (*pb.InputTargetResponse, error) {
+	if request.GetChannelId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "channelId is required")
+	}
+	target, err := c.deployments.InputTarget(ctx, request.GetChannelId())
+	if err != nil {
+		return nil, grpcError(request.GetChannelId(), err)
+	}
+	return &pb.InputTargetResponse{
+		ChannelId: target.ChannelID, PlanFingerprint: target.PlanFingerprint, Method: target.Method,
+		ResponseMode: target.ResponseMode, TimeoutMs: target.TimeoutMs,
+		MaxConcurrentExecutions: target.MaxConcurrentExecutions, MaxQueuedExecutions: target.MaxQueuedExecutions,
+	}, nil
 }
 
 func compileResponse(diagnostics []compiler.Diagnostic, resolved []types.Resolved, artifacts *compiler.Artifacts) (*pb.CompileResponse, error) {
