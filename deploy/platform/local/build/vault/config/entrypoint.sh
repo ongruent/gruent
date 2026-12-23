@@ -125,6 +125,15 @@ path "kv/config/controller" {
 }
 ' | vault policy write controller -
 
+# Create an E2E test service user and policy
+vault write auth/userpass/users/e2e password=gruent policies=e2e
+
+echo '
+path "kv/config/e2e" {
+  capabilities = ["read"]
+}
+' | vault policy write e2e -
+
 # Create a runtime workers user and policy. Workers resolve the secrets of their channel's connections.
 vault write auth/userpass/users/runtime password=gruent policies=runtime
 

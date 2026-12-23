@@ -18,6 +18,8 @@ API_VAULT_KV_PATH="kv/config/http-api"
 API_ENV_FILE="$SCRIPT_DIR/.env.api"
 CONTROLLER_VAULT_KV_PATH="kv/config/controller"
 CONTROLLER_ENV_FILE="$SCRIPT_DIR/.env.controller"
+E2E_VAULT_KV_PATH="kv/config/e2e"
+E2E_ENV_FILE="$SCRIPT_DIR/.env.e2e"
 
 function main() {
     local logged_in=false
@@ -39,6 +41,7 @@ function main() {
 
     lib_create_kv_entries "$API_VAULT_KV_PATH" "$API_ENV_FILE"
     lib_create_kv_entries "$CONTROLLER_VAULT_KV_PATH" "$CONTROLLER_ENV_FILE"
+    lib_create_kv_entries "$E2E_VAULT_KV_PATH" "$E2E_ENV_FILE"
 }
 
 main

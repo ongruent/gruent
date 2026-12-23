@@ -1,0 +1,17 @@
+# Config file for Air in TOML format
+root = "/gruent/services/e2e"
+tmp_dir = "tmp"
+
+[build]
+cmd = "go build -buildvcs=false -o ./tmp/e2e ."
+bin = "tmp/e2e"
+full_bin = "./tmp/e2e"
+log = "air_errors.log"
+include_ext = ["go", "yaml"]
+exclude_dir = ["tmp", "node_modules", "deploy"]
+
+[log]
+time = true
+
+[misc]
+clean_on_exit = true

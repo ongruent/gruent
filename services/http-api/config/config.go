@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
+	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcdb "github.com/ongruent/gruent/db/sqlc"
 	"github.com/ongruent/gruent/libs/legacy/engine/environment"
 	"github.com/ongruent/gruent/libs/legacy/engine/observability"
@@ -14,7 +15,6 @@ import (
 	clickhouseService "github.com/ongruent/gruent/services/http-api/services/clickhouse"
 	gruentSmtp "github.com/ongruent/gruent/services/http-api/services/smtp"
 	sqlcService "github.com/ongruent/gruent/services/http-api/services/sqlc"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog"
 	"github.com/spf13/viper"
 )
@@ -50,6 +50,8 @@ type VaultConfig struct {
 
 	// Controller gRPC end point
 	ControllerGrpcServiceUrl string `mapstructure:"CONTROLLER_GRPC_SERVER_URL"`
+	// Optional E2E test service. Empty leaves channel testing disabled.
+	E2EGrpcServiceUrl string `mapstructure:"E2E_GRPC_SERVER_URL"`
 
 	// Database
 	DatabaseUrl string `mapstructure:"DATABASE_URL"`
@@ -210,6 +212,7 @@ func loadVaultSecrets() (*VaultConfig, error) {
 		LogLevel:                 SecretsClient.GetStringFromMap(secrets, "LOG_LEVEL"),
 		ApiPort:                  SecretsClient.GetIntFromMap(secrets, "API_SERVER_PORT"),
 		ControllerGrpcServiceUrl: SecretsClient.GetStringFromMap(secrets, "CONTROLLER_GRPC_SERVER_URL"),
+		E2EGrpcServiceUrl:        SecretsClient.GetStringFromMap(secrets, "E2E_GRPC_SERVER_URL"),
 		DatabaseUrl:              SecretsClient.GetStringFromMap(secrets, "DATABASE_URL"),
 		JwtSecret:                SecretsClient.GetStringFromMap(secrets, "JWT_SECRET"),
 		OtelCollectorEndpoint:    SecretsClient.GetStringFromMap(secrets, "OTEL_COLLECTOR_ENDPOINT"),

@@ -1,0 +1,116 @@
+{
+  "name": "e2e",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "services/e2e",
+  "projectType": "application",
+  "targets": {
+    "get-build-info": {
+      "executor": "nx:run-commands",
+      "options": {
+        "cwd": "{projectRoot}",
+        "parallel": false,
+        "commands": [
+          "echo \"# Build environment variables\" > .env.build",
+          "echo \"INPUT_BUILD_ARGS=\\\"GIT_BRANCH=$(git rev-parse --abbrev-ref HEAD)\" >> .env.build",
+          "echo \"GIT_COMMIT=$(git rev-parse --short=7 HEAD)\" >> .env.build",
+          "if [ \"$(git status --porcelain | wc -l | xargs)\" -gt \"0\" ]; then echo \"GIT_DIRTY=yes\" >> .env.build; else echo \"GIT_DIRTY=no\" >> .env.build; fi",
+          "echo \"BUILD_CREATOR=$(git config user.name || echo \"unknown\")\\\"\" >> .env.build"
+        ]
+      }
+    },
+    "build": {
+      "executor": "nx:run-commands",
+      "defaultConfiguration": "local",
+      "dependsOn": [
+        "get-build-info"
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}"
+      },
+      "configurations": {
+        "local": {
+          "command": "nx run e2e:containerize -c local"
+        },
+        "staging": {
+          "command": "nx run e2e:containerize -c staging"
+        },
+        "production": {
+          "command": "nx run e2e:containerize -c production"
+        }
+      }
+    },
+    "push": {
+      "executor": "nx:run-commands",
+      "dependsOn": [
+        "build"
+      ],
+      "options": {
+        "cwd": "{workspaceRoot}"
+      },
+      "defaultConfiguration": "staging",
+      "configurations": {
+        "staging": {
+          "command": "docker push 378120902656.dkr.ecr.us-west-2.amazonaws.com/e2e:staging"
+        },
+        "production": {
+          "command": "docker push 378120902656.dkr.ecr.us-west-2.amazonaws.com/e2e:latest"
+        }
+      }
+    },
+    "containerize": {
+      "executor": "@nx-tools/nx-container:build",
+      "defaultConfiguration": "local",
+      "options": {
+        "context": "{workspaceRoot}",
+        "cwd": "{workspaceRoot}",
+        "file": "services/e2e/deploy/development/Dockerfile",
+        "push": false,
+        "load": true
+      },
+      "configurations": {
+        "local": {
+          "tags": [
+            "gruent-e2e:local"
+          ],
+          "platforms": [],
+          "file": "services/e2e/deploy/development/Dockerfile"
+        },
+        "staging": {
+          "tags": [
+            "378120902656.dkr.ecr.us-west-2.amazonaws.com/e2e:staging"
+          ],
+          "file": "services/e2e/deploy/production/Dockerfile"
+        },
+        "production": {
+          "tags": [
+            "378120902656.dkr.ecr.us-west-2.amazonaws.com/e2e:latest"
+          ],
+          "platforms": [
+            "linux/arm64"
+          ],
+          "file": "services/e2e/deploy/production/Dockerfile"
+        }
+      }
+    },
+    "serve": {
+      "executor": "nx:run-commands",
+      "defaultConfiguration": "development",
+      "options": {
+        "cwd": "{projectRoot}",
+        "command": "air"
+      },
+      "configurations": {
+        "development": {
+          "command": "air"
+        }
+      }
+    },
+    "test": {
+      "outputs": [
+        "{projectRoot}/coverage.out"
+      ],
+      "command": "ENVIRONMENT=test go test -v ./services/e2e/... -cover -race -coverprofile=./services/e2e/coverage.out"
+    }
+  },
+  "tags": []
+}
