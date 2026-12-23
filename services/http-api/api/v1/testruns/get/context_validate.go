@@ -15,7 +15,7 @@ func contextValidate(request *gruenthttp.Request[Input]) error {
 		JwtSecret:   config.VaultConf.JwtSecret,
 		ScopeId:     request.Input.SpaceId,
 		Namespace:   gruentpermissions.NamespaceChannelExecutions,
-		Action:      gruentpermissions.ActionCreate,
+		Action:      gruentpermissions.ActionGet,
 	}
 
 	err := request.Authorize(authorizeRequestParams)

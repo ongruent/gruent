@@ -5,14 +5,15 @@ import (
 
 	"github.com/ongruent/gruent/services/http-api/api/middleware"
 	testrunsCreate "github.com/ongruent/gruent/services/http-api/api/v1/testruns/create"
+	testrunsGet "github.com/ongruent/gruent/services/http-api/api/v1/testruns/get"
 )
 
 func Register(app fiber.Router) {
-	policies := app.Group("testruns")
+	testruns := app.Group("testruns")
 
-	policies.Use(middleware.ValidateBearerToken)
-	policies.Use(middleware.UserRateLimiter)
+	testruns.Use(middleware.ValidateBearerToken)
+	testruns.Use(middleware.UserRateLimiter)
 
-	policies.Post("/", testrunsCreate.Handler)
-	// policies.Get("/:certificateId", testrunsGet.Handler)
+	testruns.Post("/", testrunsCreate.Handler)
+	testruns.Get("/:runId", testrunsGet.Handler)
 }
