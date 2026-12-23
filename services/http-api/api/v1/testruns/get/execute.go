@@ -6,6 +6,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 	gruenthttp "github.com/ongruent/gruent/libs/http"
+	gruenthttputil "github.com/ongruent/gruent/libs/http/util"
 	"github.com/ongruent/gruent/libs/protocols/testrunner"
 	"github.com/ongruent/gruent/services/http-api/config"
 	e2eservice "github.com/ongruent/gruent/services/http-api/services/e2e"
@@ -21,7 +22,6 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		attribute.String("request.Input.RunId", request.Input.RunId),
 	)
 
-	// Get test run
 	client, err := e2eservice.New(config.VaultConf.E2EGrpcServiceUrl)
 	if err != nil {
 		return nil, err
@@ -33,25 +33,20 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	if err != nil {
 		return nil, err
 	}
+	run, err := gruenthttputil.ParseTestRunnerResponse(response)
+	if err != nil {
+		return nil, fiber.NewError(fiber.StatusBadGateway)
+	}
 
-	run := response.Run
-
-	if run == nil || run.Configuration == nil || run.RunId != request.Input.RunId ||
+	if run.Configuration == nil || run.RunId != request.Input.RunId ||
 		run.Configuration.SpaceId != request.Input.SpaceId ||
 		run.Configuration.ChannelId != request.Input.ChannelId {
 		return nil, fiber.NewError(fiber.StatusNotFound)
-	}
-	if run == nil {
-		return nil, fiber.NewError(fiber.StatusBadGateway)
 	}
 	encoded, err := (protojson.MarshalOptions{UseProtoNames: false}).Marshal(run)
 	if err != nil {
 		return nil, fiber.NewError(fiber.StatusBadGateway)
 	}
 
-	output := Output{
-		Report: encoded,
-	}
-
-	return &output, nil
+	return &Output{Report: encoded}, nil
 }
