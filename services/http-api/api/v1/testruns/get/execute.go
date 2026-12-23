@@ -18,7 +18,6 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	request.Span.AddEvent("execute")
 	request.Span.SetAttributes(
 		attribute.String("request.Input.SpaceId", request.Input.SpaceId),
-		attribute.String("request.Input.ChannelId", request.Input.ChannelId),
 		attribute.String("request.Input.RunId", request.Input.RunId),
 	)
 
@@ -39,8 +38,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	}
 
 	if run.Configuration == nil || run.RunId != request.Input.RunId ||
-		run.Configuration.SpaceId != request.Input.SpaceId ||
-		run.Configuration.ChannelId != request.Input.ChannelId {
+		run.Configuration.SpaceId != request.Input.SpaceId {
 		return nil, fiber.NewError(fiber.StatusNotFound)
 	}
 	encoded, err := (protojson.MarshalOptions{UseProtoNames: false}).Marshal(run)

@@ -6,6 +6,7 @@ import (
 
 type Input struct {
 	BearerToken          string         `validate:"required"`
+	OrgId                string         `validate:"required"`
 	SpaceId              string         `validate:"required"`
 	ChannelId            string         `validate:"required"`
 	PlanFingerprint      string         `validate:"required"`

@@ -41,19 +41,11 @@ func TestExecuteStartsRun(t *testing.T) {
 	})
 
 	oldConfig := config.VaultConf
-	oldLookup := lookupChannelOrganization
 	oldGenerator := id.Generator
 	config.VaultConf = &config.VaultConfig{E2EGrpcServiceUrl: listener.Addr().String(), E2EMaxTotalInputs: 10000}
 	id.Generator = &id.MockStandardIdGenerator{}
-	lookupChannelOrganization = func(_ context.Context, channelID, spaceID string) (string, error) {
-		if channelID != "channel-1" || spaceID != "space-1" {
-			t.Fatalf("unexpected channel scope %s/%s", spaceID, channelID)
-		}
-		return "org-1", nil
-	}
 	t.Cleanup(func() {
 		config.VaultConf = oldConfig
-		lookupChannelOrganization = oldLookup
 		id.Generator = oldGenerator
 	})
 

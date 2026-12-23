@@ -2,18 +2,15 @@ package testrunsCreate
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
-	"github.com/jackc/pgx/v5"
 	gruenthttp "github.com/ongruent/gruent/libs/http"
 	gruenthttputil "github.com/ongruent/gruent/libs/http/util"
 	"github.com/ongruent/gruent/libs/id"
 	"github.com/ongruent/gruent/libs/protocols/testrunner"
 	"github.com/ongruent/gruent/services/http-api/config"
 	e2eservice "github.com/ongruent/gruent/services/http-api/services/e2e"
-	sqlcservice "github.com/ongruent/gruent/services/http-api/services/sqlc"
 	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/protobuf/types/known/durationpb"
 )
@@ -35,26 +32,14 @@ var lifecycleCurves = map[string]testrunner.LifecycleCurve{
 	"LIFECYCLE_CURVE_EASE_OUT": testrunner.LifecycleCurve_LIFECYCLE_CURVE_EASE_OUT,
 }
 
-var lookupChannelOrganization = func(ctx context.Context, channelID, spaceID string) (string, error) {
-	var organizationID string
-	err := sqlcservice.Pool.QueryRow(ctx, `SELECT s.organization_id FROM app.channels c JOIN app.spaces s ON s.id = c.space_id WHERE c.id = $1 AND c.space_id = $2`, channelID, spaceID).Scan(&organizationID)
-	return organizationID, err
-}
-
 func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	request.Span.AddEvent("execute")
 	request.Span.SetAttributes(
+		attribute.String("request.Input.OrgId", request.Input.OrgId),
 		attribute.String("request.Input.SpaceId", request.Input.SpaceId),
 		attribute.String("request.Input.ChannelId", request.Input.ChannelId),
 	)
 
-	organizationID, err := lookupChannelOrganization(request.Context, request.Input.ChannelId, request.Input.SpaceId)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fiber.NewError(fiber.StatusNotFound)
-	}
-	if err != nil {
-		return nil, err
-	}
 	runID, err := id.Generator.NewTestRunId()
 	if err != nil {
 		return nil, err
@@ -70,7 +55,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		})
 	}
 	runRequest := &testrunner.StartRunRequest{
-		RunId: *runID, OrgId: organizationID, SpaceId: request.Input.SpaceId,
+		RunId: *runID, OrgId: request.Input.OrgId, SpaceId: request.Input.SpaceId,
 		ChannelId: request.Input.ChannelId, PlanFingerprint: request.Input.PlanFingerprint,
 		Payloads:             payloads,
 		Duration:             durationpb.New(time.Duration(request.Input.DurationSeconds * float64(time.Second))),
