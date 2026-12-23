@@ -202,7 +202,9 @@ func (m *Manager) Cancel(runID string) (*testrunner.Run, error) {
 	}
 	if !entry.run.GetStatus().IsTerminal() {
 		entry.run.Status = testrunner.RunStatus_RUN_STATUS_CANCELLING
-		entry.cancel()
+		if !entry.reporting {
+			entry.cancel()
+		}
 	}
 	run := cloneRun(entry.run)
 	m.mu.Unlock()
@@ -223,7 +225,6 @@ func (m *Manager) Close() {
 		if !entry.run.GetStatus().IsTerminal() {
 			if entry.reporting {
 				entry.run.Status = testrunner.RunStatus_RUN_STATUS_CANCELLING
-				entry.cancel()
 				continue
 			}
 			entry.run.Status = testrunner.RunStatus_RUN_STATUS_INTERRUPTED

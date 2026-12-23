@@ -9,9 +9,10 @@ progress, completion, failure, cancellation, and shutdown interruption, with bou
 execution and idempotent status/cancellation reads. The executor resolves the channel's published HTTP
 binding and dispatches its planned inputs on square, linear, quadratic ease-in, or quadratic ease-out
 schedules. It records attempted rates, HTTP acceptance/rejection, transport errors, latency, and
-one-second progress buckets. Report persistence plugs into the lifecycle separately; until that backend
-is configured, completed submissions fail explicitly at report persistence rather than reporting a false
-completion. Run history is in memory and unfinished runs are interrupted on service shutdown.
+one-second progress buckets. Completed runs persist their resolved configuration, observed submission
+results, and bounded errors as versioned JSON reports in MinIO or another S3-compatible store. HTTP
+acceptance means the input was submitted successfully, not that downstream effects were verified.
+Run history is in memory and unfinished runs are interrupted on service shutdown.
 
 ## Configuration
 
@@ -28,6 +29,12 @@ contact Vault.
 | `E2E_MAX_CONCURRENT_RUNS` | Positive limit for active readiness, execution, and reporting work |
 | `LOG_LEVEL` | Zerolog level |
 | `OTEL_COLLECTOR_ENDPOINT` | Optional OpenTelemetry collector endpoint |
+| `ARTIFACT_STORAGE_ENDPOINT` | MinIO or S3 endpoint used for report artifacts |
+| `ARTIFACT_STORAGE_ACCESS_KEY_ID` | Artifact storage access key |
+| `ARTIFACT_STORAGE_SECRET_ACCESS_KEY` | Artifact storage secret key |
+| `ARTIFACT_STORAGE_BUCKET` | Report artifact bucket, created on startup when missing |
+| `ARTIFACT_STORAGE_REGION` | Artifact storage region |
+| `ARTIFACT_STORAGE_USE_SSL` | Whether artifact storage uses HTTPS |
 
 The API's optional `E2E_GRPC_SERVER_URL` points to this service. Leaving it empty disables channel
 testing without affecting API startup or normal channel execution.

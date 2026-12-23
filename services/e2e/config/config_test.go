@@ -12,7 +12,7 @@ func TestLoadUsesTestDefaultsWithoutVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if configuration.ServerPort != 9004 || configuration.ControllerGRPCServerURL == "" || configuration.MaxTotalInputs == 0 || configuration.MaxConcurrentRuns <= 0 || configuration.HTTPAPIBaseURL == "" {
+	if configuration.ServerPort != 9004 || configuration.ControllerGRPCServerURL == "" || configuration.MaxTotalInputs == 0 || configuration.MaxConcurrentRuns <= 0 || configuration.HTTPAPIBaseURL == "" || configuration.ArtifactStorageEndpoint == "" || configuration.ArtifactStorageBucket == "" {
 		t.Fatalf("incomplete test configuration: %+v", configuration)
 	}
 }
