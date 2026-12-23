@@ -52,6 +52,8 @@ type VaultConfig struct {
 	ControllerGrpcServiceUrl string `mapstructure:"CONTROLLER_GRPC_SERVER_URL"`
 	// Optional E2E test service. Empty leaves channel testing disabled.
 	E2EGrpcServiceUrl string `mapstructure:"E2E_GRPC_SERVER_URL"`
+	// Maximum planned inputs accepted by the API for one channel test run.
+	E2EMaxTotalInputs int `mapstructure:"E2E_MAX_TOTAL_INPUTS"`
 
 	// Database
 	DatabaseUrl string `mapstructure:"DATABASE_URL"`
@@ -108,7 +110,8 @@ func load(env environment.Env) (envConfig *EnvConfig, vaultConfig *VaultConfig) 
 
 	if env == environment.Test {
 		VaultConf = &VaultConfig{
-			JwtSecret: "super-secret-jwt-token-with-at-least-32-characters-long",
+			JwtSecret:         "super-secret-jwt-token-with-at-least-32-characters-long",
+			E2EMaxTotalInputs: 10000,
 		}
 		return
 	} else if env == environment.Development {
@@ -213,6 +216,7 @@ func loadVaultSecrets() (*VaultConfig, error) {
 		ApiPort:                  SecretsClient.GetIntFromMap(secrets, "API_SERVER_PORT"),
 		ControllerGrpcServiceUrl: SecretsClient.GetStringFromMap(secrets, "CONTROLLER_GRPC_SERVER_URL"),
 		E2EGrpcServiceUrl:        SecretsClient.GetStringFromMap(secrets, "E2E_GRPC_SERVER_URL"),
+		E2EMaxTotalInputs:        SecretsClient.GetIntFromMap(secrets, "E2E_MAX_TOTAL_INPUTS"),
 		DatabaseUrl:              SecretsClient.GetStringFromMap(secrets, "DATABASE_URL"),
 		JwtSecret:                SecretsClient.GetStringFromMap(secrets, "JWT_SECRET"),
 		OtelCollectorEndpoint:    SecretsClient.GetStringFromMap(secrets, "OTEL_COLLECTOR_ENDPOINT"),

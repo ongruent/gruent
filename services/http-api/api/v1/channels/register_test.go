@@ -31,5 +31,7 @@ func TestRegister(t *testing.T) {
 		apitest.AssertRouteExists(t, routes, "PATCH", "/channels/:channelId/unpublish")
 		apitest.AssertRouteExists(t, routes, "PATCH", "/channels/:channelId/config")
 		apitest.AssertRouteExists(t, routes, "POST", "/channels/:channelId/compile")
+		apitest.AssertRouteExists(t, routes, "POST", "/channels/:channelId/test-runs")
+		apitest.AssertRouteExists(t, routes, "GET", "/channels/:channelId/test-runs/:runId")
 	})
 }
