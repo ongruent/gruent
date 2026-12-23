@@ -1,4 +1,4 @@
-// Package readiness publishes a channel and verifies that its runtime applied the selected plan.
+// Package readiness verifies that a channel's runtime applied the selected plan.
 package readiness
 
 import (
@@ -27,7 +27,6 @@ const (
 
 // Controller is the portion of the controller API needed before input generation starts.
 type Controller interface {
-	Publish(context.Context, *controller.PublishRequest, ...grpc.CallOption) (*controller.PublishResponse, error)
 	Status(context.Context, *controller.StatusRequest, ...grpc.CallOption) (*controller.StatusResponse, error)
 }
 
@@ -55,7 +54,7 @@ func (e *Error) RunError() *testrunner.RunError {
 	return &testrunner.RunError{Code: e.Code, Message: e.Message}
 }
 
-// Checker prepares a channel for a run. It never unpublishes the channel.
+// Checker verifies that a channel is ready for a run without changing its publication state.
 type Checker struct {
 	controller   Controller
 	pollInterval time.Duration
@@ -66,32 +65,27 @@ func New(controllerClient Controller) *Checker {
 	return &Checker{controller: controllerClient, pollInterval: defaultPollInterval, now: time.Now}
 }
 
-// Prepare validates the request, publishes the channel's current configuration, and waits until the
-// runtime acknowledges the exact selected plan. The caller must not send inputs unless it succeeds.
-// A non-nil Result can accompany an error and contains the latest readiness details for the run.
+// Prepare validates the request and polls the existing deployment until the runtime acknowledges
+// the exact selected plan. It never changes the channel's publication state. The caller must not
+// send inputs unless it succeeds. A non-nil Result can accompany an error and contains the latest
+// readiness details for the run.
 func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunRequest, maxTotalInputs uint64) (*Result, error) {
 	if err := request.Validate(maxTotalInputs); err != nil {
 		return nil, newError(ErrorCodeInvalidRequest, err.Error(), err)
 	}
 	if c == nil || c.controller == nil {
-		return nil, newError(ErrorCodePublicationFailed, "channel publication is unavailable", nil)
+		return nil, newError(ErrorCodeReadinessFailed, "channel readiness checks are unavailable", nil)
 	}
 
 	channelID := request.GetChannelId()
-	published, err := c.controller.Publish(ctx, &controller.PublishRequest{ChannelId: channelID})
+	current, err := c.controller.Status(ctx, &controller.StatusRequest{ChannelId: channelID})
 	if err != nil {
-		result := &Result{}
-		// Publish can record a preparation failure before returning its RPC error. Read it back so the
-		// run retains the desired revision and readiness status when available.
-		if current, statusErr := c.controller.Status(ctx, &controller.StatusRequest{ChannelId: channelID}); statusErr == nil {
-			result.Readiness = c.observation(current)
-		}
-		return result, newError(ErrorCodePublicationFailed,
-			fmt.Sprintf("publish channel %s: %s", channelID, status.Convert(err).Message()), err)
+		return nil, newError(ErrorCodeReadinessFailed,
+			fmt.Sprintf("check readiness for channel %s: %s", channelID, status.Convert(err).Message()), err)
 	}
 
-	result := &Result{Readiness: c.deploymentObservation(published.GetDeployment())}
-	selected, failure := selectedPlan(channelID, request.GetPlanFingerprint(), result.Readiness, published.GetDeployment())
+	result := &Result{Readiness: c.observation(current)}
+	selected, failure := selectedPlan(channelID, request.GetPlanFingerprint(), result.Readiness, current.GetDeployment())
 	if failure != nil {
 		return result, failure
 	}
@@ -102,7 +96,7 @@ func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunReque
 	result.Configuration = configuration
 
 	for {
-		if failure := observationFailure(channelID, selected, result.Readiness, published); failure != nil {
+		if failure := observationFailure(channelID, selected, result.Readiness, current.GetDeployment()); failure != nil {
 			return result, failure
 		}
 		if ready(result.Readiness, selected) {
@@ -127,7 +121,7 @@ func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunReque
 		case <-timer.C:
 		}
 
-		current, err := c.controller.Status(ctx, &controller.StatusRequest{ChannelId: channelID})
+		current, err = c.controller.Status(ctx, &controller.StatusRequest{ChannelId: channelID})
 		if err != nil {
 			if ctx.Err() != nil {
 				continue
@@ -136,7 +130,6 @@ func (c *Checker) Prepare(ctx context.Context, request *testrunner.StartRunReque
 				fmt.Sprintf("check readiness for channel %s: %s", channelID, status.Convert(err).Message()), err)
 		}
 		result.Readiness = c.observation(current)
-		published = &controller.PublishResponse{Deployment: current.GetDeployment()}
 	}
 }
 
@@ -163,8 +156,7 @@ func ready(observation *testrunner.Readiness, selected string) bool {
 		observation.GetDesiredPlanFingerprint() == selected && observation.GetObservedPlanFingerprint() == selected
 }
 
-func observationFailure(channelID, selected string, observation *testrunner.Readiness, response *controller.PublishResponse) error {
-	deployment := response.GetDeployment()
+func observationFailure(channelID, selected string, observation *testrunner.Readiness, deployment *controller.Deployment) error {
 	if observation.GetStatus() == testrunner.ChannelReadiness_CHANNEL_READINESS_UNPUBLISHED {
 		return newError(ErrorCodeReadinessFailed, fmt.Sprintf("channel %s became unpublished during readiness checks", channelID), nil)
 	}

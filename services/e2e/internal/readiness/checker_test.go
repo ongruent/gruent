@@ -20,42 +20,44 @@ const (
 )
 
 type fakeController struct {
-	publishResponse *controller.PublishResponse
-	publishErr      error
-	statuses        []*controller.StatusResponse
-	statusErrs      []error
-	publishCalls    int
-	statusCalls     int
-	unpublishCalls  int
+	statuses       []*controller.StatusResponse
+	statusErrs     []error
+	publishCalls   int
+	statusCalls    int
+	unpublishCalls int
 }
 
+// Publish and Unpublish are deliberately not part of Checker's Controller interface. These methods
+// let tests prove that Prepare never changes publication state through a full controller client.
 func (f *fakeController) Publish(context.Context, *controller.PublishRequest, ...grpc.CallOption) (*controller.PublishResponse, error) {
 	f.publishCalls++
-	return f.publishResponse, f.publishErr
-}
-
-func (f *fakeController) Status(context.Context, *controller.StatusRequest, ...grpc.CallOption) (*controller.StatusResponse, error) {
-	index := f.statusCalls
-	f.statusCalls++
-	if index >= len(f.statusErrs) {
-		index = len(f.statusErrs) - 1
-	}
-	if index >= 0 && f.statusErrs[index] != nil {
-		return nil, f.statusErrs[index]
-	}
-	index = f.statusCalls - 1
-	if index >= len(f.statuses) {
-		index = len(f.statuses) - 1
-	}
-	if index < 0 {
-		return &controller.StatusResponse{}, nil
-	}
-	return f.statuses[index], nil
+	return &controller.PublishResponse{}, nil
 }
 
 func (f *fakeController) Unpublish(context.Context, *controller.UnpublishRequest, ...grpc.CallOption) (*controller.UnpublishResponse, error) {
 	f.unpublishCalls++
 	return &controller.UnpublishResponse{}, nil
+}
+
+func (f *fakeController) Status(context.Context, *controller.StatusRequest, ...grpc.CallOption) (*controller.StatusResponse, error) {
+	call := f.statusCalls
+	f.statusCalls++
+	if len(f.statusErrs) > 0 {
+		index := call
+		if index >= len(f.statusErrs) {
+			index = len(f.statusErrs) - 1
+		}
+		if f.statusErrs[index] != nil {
+			return nil, f.statusErrs[index]
+		}
+	}
+	if len(f.statuses) == 0 {
+		return &controller.StatusResponse{}, nil
+	}
+	if call >= len(f.statuses) {
+		call = len(f.statuses) - 1
+	}
+	return f.statuses[call], nil
 }
 
 func validRequest() *testrunner.StartRunRequest {
@@ -101,20 +103,17 @@ func requireErrorCode(t *testing.T, err error, code string) *Error {
 	return readinessErr
 }
 
-func TestPreparePublishesAndWaitsForRequestedPlan(t *testing.T) {
+func TestPrepareWaitsForRequestedPlanWithoutChangingPublication(t *testing.T) {
 	t.Parallel()
-	client := &fakeController{
-		publishResponse: &controller.PublishResponse{Deployment: deployment(planOne)},
-		statuses: []*controller.StatusResponse{
-			{Status: controller.ChannelStatus_UNKNOWN, Deployment: deployment(planOne)},
-			readyResponse(planOne),
-		},
-	}
+	client := &fakeController{statuses: []*controller.StatusResponse{
+		{Status: controller.ChannelStatus_UNKNOWN, Deployment: deployment(planOne)},
+		readyResponse(planOne),
+	}}
 	result, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if client.publishCalls != 1 || client.statusCalls != 2 || client.unpublishCalls != 0 {
+	if client.publishCalls != 0 || client.statusCalls != 2 || client.unpublishCalls != 0 {
 		t.Fatalf("calls: publish=%d status=%d unpublish=%d", client.publishCalls, client.statusCalls, client.unpublishCalls)
 	}
 	if result.Configuration.GetPlanFingerprint() != planOne || result.Configuration.PlannedInputs != 1 {
@@ -129,10 +128,7 @@ func TestPrepareSelectsPublishedPlanWhenRequestOmitsIt(t *testing.T) {
 	t.Parallel()
 	request := validRequest()
 	request.PlanFingerprint = ""
-	client := &fakeController{
-		publishResponse: &controller.PublishResponse{Deployment: deployment(planOne)},
-		statuses:        []*controller.StatusResponse{readyResponse(planOne)},
-	}
+	client := &fakeController{statuses: []*controller.StatusResponse{readyResponse(planOne)}}
 	result, err := newTestChecker(client).Prepare(context.Background(), request, 100)
 	if err != nil {
 		t.Fatal(err)
@@ -142,59 +138,69 @@ func TestPrepareSelectsPublishedPlanWhenRequestOmitsIt(t *testing.T) {
 	}
 }
 
-func TestPrepareRejectsInvalidRequestBeforePublication(t *testing.T) {
+func TestPrepareRejectsInvalidRequestBeforeStatus(t *testing.T) {
 	t.Parallel()
 	client := &fakeController{}
 	request := validRequest()
 	request.Payloads = nil
 	result, err := newTestChecker(client).Prepare(context.Background(), request, 100)
-	if result != nil || client.publishCalls != 0 {
-		t.Fatalf("invalid request caused publication: result=%+v calls=%d", result, client.publishCalls)
+	if result != nil || client.statusCalls != 0 || client.publishCalls != 0 {
+		t.Fatalf("invalid request caused controller calls: result=%+v status=%d publish=%d", result, client.statusCalls, client.publishCalls)
 	}
 	requireErrorCode(t, err, ErrorCodeInvalidRequest)
 }
 
-func TestPrepareSurfacesPublicationFailure(t *testing.T) {
+func TestPrepareRequiresExistingPublication(t *testing.T) {
+	t.Parallel()
+	client := &fakeController{statuses: []*controller.StatusResponse{{
+		Status: controller.ChannelStatus_UNPUBLISHED,
+	}}}
+	result, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
+	requireErrorCode(t, err, ErrorCodePublicationFailed)
+	if result.Readiness.GetStatus() != testrunner.ChannelReadiness_CHANNEL_READINESS_UNPUBLISHED {
+		t.Fatalf("unexpected readiness: %+v", result.Readiness)
+	}
+	if client.publishCalls != 0 || client.unpublishCalls != 0 {
+		t.Fatal("Prepare changed publication state")
+	}
+}
+
+func TestPrepareSurfacesExistingPublicationFailure(t *testing.T) {
 	t.Parallel()
 	failed := deployment(planOne)
 	failed.PreparationStatus = "failed"
 	failed.PreparationErrorStage = "compile"
 	failed.PreparationError = "invalid source"
-	client := &fakeController{
-		publishErr: status.Error(codes.InvalidArgument, "channel does not compile"),
-		statuses: []*controller.StatusResponse{{
-			Status: controller.ChannelStatus_ERROR, Deployment: failed,
-		}},
-	}
+	client := &fakeController{statuses: []*controller.StatusResponse{{
+		Status: controller.ChannelStatus_ERROR, Deployment: failed,
+	}}}
 	result, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
 	requireErrorCode(t, err, ErrorCodePublicationFailed)
 	if result.Readiness.GetStatus() != testrunner.ChannelReadiness_CHANNEL_READINESS_ERROR ||
 		result.Readiness.GetDesiredPlanFingerprint() != planOne {
 		t.Fatalf("publication failure lost readiness details: %+v", result.Readiness)
 	}
-	if client.unpublishCalls != 0 {
-		t.Fatal("publication failure unpublished the channel")
+	if client.publishCalls != 0 {
+		t.Fatal("Prepare retried publication")
 	}
 }
 
 func TestPrepareRejectsRequestedRevisionMismatch(t *testing.T) {
 	t.Parallel()
-	client := &fakeController{publishResponse: &controller.PublishResponse{Deployment: deployment(planTwo)}}
+	client := &fakeController{statuses: []*controller.StatusResponse{readyResponse(planTwo)}}
 	result, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
 	requireErrorCode(t, err, ErrorCodeRevisionMismatch)
-	if result.Configuration != nil || client.statusCalls != 0 || client.unpublishCalls != 0 {
-		t.Fatalf("unexpected mismatch side effects: result=%+v status=%d unpublish=%d", result, client.statusCalls, client.unpublishCalls)
+	if result.Configuration != nil || client.statusCalls != 1 || client.publishCalls != 0 {
+		t.Fatalf("unexpected mismatch side effects: result=%+v status=%d publish=%d", result, client.statusCalls, client.publishCalls)
 	}
 }
 
 func TestPrepareRejectsRevisionDriftWhileWaiting(t *testing.T) {
 	t.Parallel()
-	client := &fakeController{
-		publishResponse: &controller.PublishResponse{Deployment: deployment(planOne)},
-		statuses: []*controller.StatusResponse{{
-			Status: controller.ChannelStatus_UNKNOWN, Deployment: deployment(planTwo),
-		}},
-	}
+	client := &fakeController{statuses: []*controller.StatusResponse{
+		{Status: controller.ChannelStatus_UNKNOWN, Deployment: deployment(planOne)},
+		{Status: controller.ChannelStatus_UNKNOWN, Deployment: deployment(planTwo)},
+	}}
 	result, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
 	requireErrorCode(t, err, ErrorCodeRevisionMismatch)
 	if result.Readiness.GetDesiredPlanFingerprint() != planTwo {
@@ -208,12 +214,9 @@ func TestPrepareSurfacesRuntimeFailure(t *testing.T) {
 	failed.ObservedStatus = "failed"
 	failed.ObservedVersion = planOne
 	failed.ObservedMessage = "worker could not load plan"
-	client := &fakeController{
-		publishResponse: &controller.PublishResponse{Deployment: deployment(planOne)},
-		statuses: []*controller.StatusResponse{{
-			Status: controller.ChannelStatus_ERROR, Deployment: failed,
-		}},
-	}
+	client := &fakeController{statuses: []*controller.StatusResponse{{
+		Status: controller.ChannelStatus_ERROR, Deployment: failed,
+	}}}
 	_, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
 	readinessErr := requireErrorCode(t, err, ErrorCodeReadinessFailed)
 	if readinessErr.Message != "worker could not load plan" {
@@ -223,22 +226,19 @@ func TestPrepareSurfacesRuntimeFailure(t *testing.T) {
 
 func TestPrepareSurfacesStatusFailure(t *testing.T) {
 	t.Parallel()
-	client := &fakeController{
-		publishResponse: &controller.PublishResponse{Deployment: deployment(planOne)},
-		statusErrs:      []error{status.Error(codes.Unavailable, "controller unavailable")},
-	}
+	client := &fakeController{statusErrs: []error{status.Error(codes.Unavailable, "controller unavailable")}}
 	_, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
 	requireErrorCode(t, err, ErrorCodeReadinessFailed)
+	if client.publishCalls != 0 {
+		t.Fatal("status failure triggered publication")
+	}
 }
 
 func TestPrepareTimesOutWithoutAcceptingAnotherObservedPlan(t *testing.T) {
 	t.Parallel()
 	stale := readyResponse(planTwo)
 	stale.Deployment.Plan.Version = planOne
-	client := &fakeController{
-		publishResponse: &controller.PublishResponse{Deployment: deployment(planOne)},
-		statuses:        []*controller.StatusResponse{stale},
-	}
+	client := &fakeController{statuses: []*controller.StatusResponse{stale}}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Millisecond)
 	defer cancel()
 	result, err := newTestChecker(client).Prepare(ctx, validRequest(), 100)
@@ -246,25 +246,27 @@ func TestPrepareTimesOutWithoutAcceptingAnotherObservedPlan(t *testing.T) {
 	if result.Readiness.GetObservedPlanFingerprint() != planTwo || client.statusCalls < 2 {
 		t.Fatalf("unexpected timeout observation: readiness=%+v status calls=%d", result.Readiness, client.statusCalls)
 	}
-	if client.unpublishCalls != 0 {
-		t.Fatal("readiness timeout unpublished the channel")
+	if client.publishCalls != 0 || client.unpublishCalls != 0 {
+		t.Fatal("readiness timeout changed publication state")
 	}
 }
 
-func TestPrepareRejectsFailedPreparationResponse(t *testing.T) {
+func TestPrepareRejectsFailedPreparationWithoutAPlan(t *testing.T) {
 	t.Parallel()
 	failed := deployment(planOne)
 	failed.PreparationStatus = "failed"
 	failed.PreparationErrorStage = "upload"
 	failed.PreparationError = "artifact store unavailable"
 	failed.Plan = nil
-	client := &fakeController{publishResponse: &controller.PublishResponse{Deployment: failed}}
+	client := &fakeController{statuses: []*controller.StatusResponse{{
+		Status: controller.ChannelStatus_ERROR, Deployment: failed,
+	}}}
 	_, err := newTestChecker(client).Prepare(context.Background(), validRequest(), 100)
 	readinessErr := requireErrorCode(t, err, ErrorCodePublicationFailed)
 	if readinessErr.Message != "channel channel-1 upload: artifact store unavailable" {
 		t.Fatalf("error message = %q", readinessErr.Message)
 	}
-	if client.statusCalls != 0 {
-		t.Fatal("failed preparation should not be polled as ready")
+	if client.statusCalls != 1 || client.publishCalls != 0 {
+		t.Fatalf("unexpected calls: status=%d publish=%d", client.statusCalls, client.publishCalls)
 	}
 }
