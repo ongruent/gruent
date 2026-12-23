@@ -234,6 +234,15 @@ func (s *Service) CompileDraft(ctx context.Context, request DraftRequest) (*comp
 	return compiler.Compile(ctx, input, s.Resolver)
 }
 
+// InputTarget resolves the channel's published HTTP input contract without exposing its configuration.
+func (s *Service) InputTarget(ctx context.Context, channelID string) (*compiler.InputTarget, error) {
+	input, err := s.Channels.Channel(ctx, channelID)
+	if err != nil {
+		return nil, err
+	}
+	return compiler.ResolveInputTarget(ctx, input, s.Resolver)
+}
+
 // CompileStep soft-compiles a single step with the given upstream type context.
 func (s *Service) CompileStep(ctx context.Context, spaceID string, step []byte, upstream *types.Type) (*compiler.StepResult, error) {
 	return compiler.CompileStep(ctx, compiler.StepInput{SpaceID: spaceID, Step: step, UpstreamType: upstream}, s.Resolver)

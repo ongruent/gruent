@@ -146,6 +146,19 @@ func compile(t *testing.T, config []byte) *Result {
 	return result
 }
 
+func TestResolveInputTarget(t *testing.T) {
+	result := compile(t, channel(nil))
+	target, err := ResolveInputTarget(context.Background(), input(channel(nil)), resolver)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.ChannelID != "c1" || target.PlanFingerprint != result.Artifacts.EncodedPlan.Version ||
+		target.Method != "POST" || target.ResponseMode != "sync" || target.TimeoutMs != 3000 ||
+		target.MaxConcurrentExecutions != 10 || target.MaxQueuedExecutions != 0 {
+		t.Fatalf("unexpected input target: %+v", target)
+	}
+}
+
 func problems(t *testing.T, config []byte) []string {
 	t.Helper()
 	result, err := Compile(context.Background(), input(config), resolver)

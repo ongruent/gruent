@@ -16,6 +16,7 @@ type Config struct {
 	LogLevel                string
 	ServerPort              int
 	ControllerGRPCServerURL string
+	HTTPAPIBaseURL          string
 	MaxTotalInputs          uint64
 	MaxConcurrentRuns       int
 	OtelCollectorEndpoint   string
@@ -28,6 +29,7 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 			LogLevel:                "error",
 			ServerPort:              9004,
 			ControllerGRPCServerURL: "127.0.0.1:9002",
+			HTTPAPIBaseURL:          "http://127.0.0.1:9001",
 			MaxTotalInputs:          10000,
 			MaxConcurrentRuns:       2,
 		}, nil
@@ -62,6 +64,7 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 		LogLevel:                client.GetStringFromMap(values, "LOG_LEVEL"),
 		ServerPort:              client.GetIntFromMap(values, "E2E_SERVER_PORT"),
 		ControllerGRPCServerURL: client.GetStringFromMap(values, "CONTROLLER_GRPC_SERVER_URL"),
+		HTTPAPIBaseURL:          client.GetStringFromMap(values, "E2E_HTTP_API_BASE_URL"),
 		MaxConcurrentRuns:       maxConcurrentRuns,
 		OtelCollectorEndpoint:   client.GetStringFromMap(values, "OTEL_COLLECTOR_ENDPOINT"),
 	}
@@ -70,6 +73,9 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 	}
 	if configuration.ControllerGRPCServerURL == "" {
 		return nil, errors.New("CONTROLLER_GRPC_SERVER_URL is required")
+	}
+	if configuration.HTTPAPIBaseURL == "" {
+		return nil, errors.New("E2E_HTTP_API_BASE_URL is required")
 	}
 	if maxTotalInputs <= 0 {
 		return nil, errors.New("E2E_MAX_TOTAL_INPUTS must be positive")

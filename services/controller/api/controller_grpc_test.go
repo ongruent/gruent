@@ -80,6 +80,13 @@ func (f fakeDeployments) CompileDraft(context.Context, deployments.DraftRequest)
 	return f.result, f.err
 }
 
+func (f fakeDeployments) InputTarget(_ context.Context, channelID string) (*compiler.InputTarget, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	return &compiler.InputTarget{ChannelID: channelID, Method: "POST", ResponseMode: "sync", TimeoutMs: 30000, MaxConcurrentExecutions: 4}, nil
+}
+
 func (f fakeDeployments) CompileStep(_ context.Context, _ string, _ []byte, upstream *types.Type) (*compiler.StepResult, error) {
 	if f.err != nil {
 		return nil, f.err
@@ -150,5 +157,19 @@ func TestCompile(t *testing.T) {
 				t.Fatalf("got %v, want InvalidArgument", err)
 			}
 		})
+	}
+}
+
+func TestInputTarget(t *testing.T) {
+	server := newControllerGRPC(fakeDeployments{})
+	response, err := server.InputTarget(context.Background(), &pb.InputTargetRequest{ChannelId: "c1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.GetMethod() != "POST" || response.GetResponseMode() != "sync" || response.GetTimeoutMs() != 30000 || response.GetMaxConcurrentExecutions() != 4 {
+		t.Fatalf("unexpected input target: %+v", response)
+	}
+	if _, err := server.InputTarget(context.Background(), &pb.InputTargetRequest{}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("missing channel error = %v; want InvalidArgument", err)
 	}
 }

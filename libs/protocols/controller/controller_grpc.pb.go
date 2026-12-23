@@ -30,6 +30,9 @@ type ControllerServiceClient interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(ctx context.Context, in *UnpublishRequest, opts ...grpc.CallOption) (*UnpublishResponse, error)
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
+	// InputTarget resolves the selected published channel's single HTTP source binding. This exposes
+	// submission routing, not connection credentials or raw channel configuration.
+	InputTarget(ctx context.Context, in *InputTargetRequest, opts ...grpc.CallOption) (*InputTargetResponse, error)
 	// Compile soft-compiles a channel or a single step: it runs publish-time validation and type
 	// resolution and returns diagnostics and resolved types. It never uploads artifacts, records
 	// deployment state, or contacts a runtime. Returns NOT_FOUND if the channel does not exist in the
@@ -72,6 +75,15 @@ func (c *controllerServiceClient) Status(ctx context.Context, in *StatusRequest,
 	return out, nil
 }
 
+func (c *controllerServiceClient) InputTarget(ctx context.Context, in *InputTargetRequest, opts ...grpc.CallOption) (*InputTargetResponse, error) {
+	out := new(InputTargetResponse)
+	err := c.cc.Invoke(ctx, "/controller.ControllerService/InputTarget", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controllerServiceClient) Compile(ctx context.Context, in *CompileRequest, opts ...grpc.CallOption) (*CompileResponse, error) {
 	out := new(CompileResponse)
 	err := c.cc.Invoke(ctx, "/controller.ControllerService/Compile", in, out, opts...)
@@ -93,6 +105,9 @@ type ControllerServiceServer interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(context.Context, *UnpublishRequest) (*UnpublishResponse, error)
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
+	// InputTarget resolves the selected published channel's single HTTP source binding. This exposes
+	// submission routing, not connection credentials or raw channel configuration.
+	InputTarget(context.Context, *InputTargetRequest) (*InputTargetResponse, error)
 	// Compile soft-compiles a channel or a single step: it runs publish-time validation and type
 	// resolution and returns diagnostics and resolved types. It never uploads artifacts, records
 	// deployment state, or contacts a runtime. Returns NOT_FOUND if the channel does not exist in the
@@ -113,6 +128,9 @@ func (UnimplementedControllerServiceServer) Unpublish(context.Context, *Unpublis
 }
 func (UnimplementedControllerServiceServer) Status(context.Context, *StatusRequest) (*StatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Status not implemented")
+}
+func (UnimplementedControllerServiceServer) InputTarget(context.Context, *InputTargetRequest) (*InputTargetResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method InputTarget not implemented")
 }
 func (UnimplementedControllerServiceServer) Compile(context.Context, *CompileRequest) (*CompileResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Compile not implemented")
@@ -184,6 +202,24 @@ func _ControllerService_Status_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControllerService_InputTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(InputTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServiceServer).InputTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.ControllerService/InputTarget",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServiceServer).InputTarget(ctx, req.(*InputTargetRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControllerService_Compile_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(CompileRequest)
 	if err := dec(in); err != nil {
@@ -220,6 +256,10 @@ var ControllerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Status",
 			Handler:    _ControllerService_Status_Handler,
+		},
+		{
+			MethodName: "InputTarget",
+			Handler:    _ControllerService_InputTarget_Handler,
 		},
 		{
 			MethodName: "Compile",

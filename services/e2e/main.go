@@ -15,6 +15,7 @@ import (
 	"github.com/ongruent/gruent/libs/telemetry"
 	"github.com/ongruent/gruent/services/e2e/api"
 	"github.com/ongruent/gruent/services/e2e/config"
+	"github.com/ongruent/gruent/services/e2e/internal/execution"
 	"github.com/rs/zerolog"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
@@ -58,9 +59,14 @@ func run() error {
 	}
 	defer controllerConnection.Close()
 
+	controllerClient := controller.NewControllerServiceClient(controllerConnection)
+	executor, err := execution.New(controllerClient, configuration.HTTPAPIBaseURL, configuration.MaxConcurrentRuns)
+	if err != nil {
+		return fmt.Errorf("construct input executor: %w", err)
+	}
 	server, err := api.New(
-		controller.NewControllerServiceClient(controllerConnection), configuration.MaxTotalInputs,
-		configuration.MaxConcurrentRuns, nil, nil,
+		controllerClient, configuration.MaxTotalInputs,
+		configuration.MaxConcurrentRuns, executor, nil,
 	)
 	if err != nil {
 		return fmt.Errorf("construct test-runner API: %w", err)

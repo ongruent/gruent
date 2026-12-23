@@ -72,9 +72,9 @@ enum LifecycleCurve {
   LIFECYCLE_CURVE_SQUARE = 1;
   // r(x) = 1 + (R - 1)x.
   LIFECYCLE_CURVE_LINEAR = 2;
-  // r(x) = 1 + (R - 1)x^2.
+  // Quadratic ease-in: r(x) = 1 + (R - 1)x^2.
   LIFECYCLE_CURVE_EASE_IN = 3;
-  // r(x) = 1 + (R - 1)(2x - x^2).
+  // Quadratic ease-out: r(x) = 1 + (R - 1)(2x - x^2).
   LIFECYCLE_CURVE_EASE_OUT = 4;
 }
 
