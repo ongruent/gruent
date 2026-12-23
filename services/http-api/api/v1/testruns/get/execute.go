@@ -11,7 +11,6 @@ import (
 	"github.com/ongruent/gruent/services/http-api/config"
 	e2eservice "github.com/ongruent/gruent/services/http-api/services/e2e"
 	"go.opentelemetry.io/otel/attribute"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func execute(request *gruenthttp.Request[Input]) (*Output, error) {
@@ -29,22 +28,18 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	callContext, cancel := context.WithTimeout(request.Context, 5*time.Second)
 	defer cancel()
 	response, err := client.GetRun(callContext, &testrunner.GetRunRequest{RunId: request.Input.RunId})
+	var run *testrunner.Run
+	if response != nil {
+		run = response.Run
+	}
+	encoded, err := gruenthttputil.HandleGRPCResponse(run, err)
 	if err != nil {
 		return nil, err
-	}
-	run, err := gruenthttputil.ParseTestRunnerResponse(response)
-	if err != nil {
-		return nil, fiber.NewError(fiber.StatusBadGateway)
 	}
 
 	if run.Configuration == nil || run.RunId != request.Input.RunId ||
 		run.Configuration.SpaceId != request.Input.SpaceId {
 		return nil, fiber.NewError(fiber.StatusNotFound)
 	}
-	encoded, err := (protojson.MarshalOptions{UseProtoNames: false}).Marshal(run)
-	if err != nil {
-		return nil, fiber.NewError(fiber.StatusBadGateway)
-	}
-
 	return &Output{Report: encoded}, nil
 }

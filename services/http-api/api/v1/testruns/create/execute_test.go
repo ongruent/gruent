@@ -52,7 +52,7 @@ func TestExecuteStartsRun(t *testing.T) {
 	request := &gruenthttp.Request[Input]{
 		Context: context.Background(), Span: trace.SpanFromContext(context.Background()),
 		Input: Input{
-			SpaceId: "space-1", ChannelId: "channel-1",
+			OrgId: "org-1", SpaceId: "space-1", ChannelId: "channel-1",
 			PlanFingerprint: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 			Payloads:        []inputPayload{{ID: "payload-1", ContentType: "application/json", Body: `{"value":1}`}},
 			DurationSeconds: 60, MaxRequestsPerSecond: 10, LifecycleCurve: "LINEAR", MaxTotalInputs: 1000,

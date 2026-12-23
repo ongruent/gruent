@@ -69,9 +69,9 @@ func TestExecuteGetsRun(t *testing.T) {
 	}
 }
 
-func TestExecuteRejectsRunOutsideChannel(t *testing.T) {
+func TestExecuteRejectsRunOutsideSpace(t *testing.T) {
 	setupRunner(t, &testrunner.Run{
-		RunId: "run-1", Configuration: &testrunner.RunConfiguration{SpaceId: "space-1", ChannelId: "channel-2"},
+		RunId: "run-1", Configuration: &testrunner.RunConfiguration{SpaceId: "space-2", ChannelId: "channel-1"},
 	})
 	_, err := execute(runRequest())
 	fiberError, ok := err.(*fiber.Error)
