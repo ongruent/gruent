@@ -58,7 +58,13 @@ func run() error {
 	}
 	defer controllerConnection.Close()
 
-	server := api.New(controller.NewControllerServiceClient(controllerConnection), configuration.MaxTotalInputs)
+	server, err := api.New(
+		controller.NewControllerServiceClient(controllerConnection), configuration.MaxTotalInputs,
+		configuration.MaxConcurrentRuns, nil, nil,
+	)
+	if err != nil {
+		return fmt.Errorf("construct test-runner API: %w", err)
+	}
 	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", configuration.ServerPort))
 	if err != nil {
 		return fmt.Errorf("listen on port %d: %w", configuration.ServerPort, err)
