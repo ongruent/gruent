@@ -19,6 +19,7 @@ type IdGenerator interface {
 	NewApiKeyId() (*string, error)
 	NewPermissionSetId() (*string, error)
 	NewChannelExecutionId() (*string, error)
+	NewTestRunId() (*string, error)
 	NewTagId() (*string, error)
 }
 
@@ -96,6 +97,10 @@ func (idg *StandardIdGenerator) NewChannelExecutionId() (*string, error) {
 	return idg.generateId("x")
 }
 
+func (idg *StandardIdGenerator) NewTestRunId() (*string, error) {
+	return idg.generateId("r")
+}
+
 func (idg *StandardIdGenerator) NewTagId() (*string, error) {
 	return idg.generateId("g")
 }
@@ -150,6 +155,10 @@ func (idg *MockStandardIdGenerator) NewPermissionSetId() (*string, error) {
 
 func (idg *MockStandardIdGenerator) NewChannelExecutionId() (*string, error) {
 	return idg.generateId("x")
+}
+
+func (idg *MockStandardIdGenerator) NewTestRunId() (*string, error) {
+	return idg.generateId("r")
 }
 
 func (idg *MockStandardIdGenerator) NewTagId() (*string, error) {
