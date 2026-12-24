@@ -27,6 +27,7 @@ func (s *localRunner) StartRun(_ context.Context, request *testrunner.StartRunRe
 }
 
 func TestExecuteStartsRun(t *testing.T) {
+	stubScope(t, "space-1")
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -52,10 +53,9 @@ func TestExecuteStartsRun(t *testing.T) {
 	request := &gruenthttp.Request[Input]{
 		Context: context.Background(), Span: trace.SpanFromContext(context.Background()),
 		Input: Input{
-			OrgId: "org-1", SpaceId: "space-1", ChannelId: "channel-1",
-			PlanFingerprint: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+			SpaceId: "space-1", ChannelId: "channel-1",
 			Payloads:        []inputPayload{{ID: "payload-1", ContentType: "application/json", Body: `{"value":1}`}},
-			DurationSeconds: 60, MaxRequestsPerSecond: 10, LifecycleCurve: "LINEAR", MaxTotalInputs: 1000,
+			DurationSeconds: 60, MaxRequestsPerSecond: 10, LifecycleCurve: "LINEAR",
 		},
 	}
 	output, err := execute(request)
@@ -66,9 +66,23 @@ func TestExecuteStartsRun(t *testing.T) {
 		t.Fatalf("output = %+v, started = %+v", output, runner.started)
 	}
 	started := runner.started
+	if started.PlanFingerprint != "" || started.MaxTotalInputs != 0 {
+		t.Fatalf("service defaults were not preserved: %+v", started)
+	}
 	if started.OrgId != "org-1" || started.SpaceId != "space-1" || started.ChannelId != "channel-1" ||
 		started.Duration.AsDuration().Seconds() != 60 || started.LifecycleCurve != testrunner.LifecycleCurve_LIFECYCLE_CURVE_LINEAR ||
 		len(started.Payloads) != 1 || string(started.Payloads[0].Body) != `{"value":1}` {
 		t.Fatalf("unexpected StartRun request: %+v", started)
+	}
+}
+
+func TestExecuteRejectsCrossSpaceChannel(t *testing.T) {
+	stubScope(t, "space-2")
+	request := &gruenthttp.Request[Input]{
+		Context: context.Background(), Span: trace.SpanFromContext(context.Background()),
+		Input: Input{SpaceId: "space-1", ChannelId: "channel-1"},
+	}
+	if _, err := execute(request); err == nil {
+		t.Fatal("expected a cross-space channel to be rejected")
 	}
 }

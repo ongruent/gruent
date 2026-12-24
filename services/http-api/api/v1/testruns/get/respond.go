@@ -8,6 +8,6 @@ import (
 func respond(request *gruenthttp.Request[Input], output *Output) {
 	request.Span.AddEvent("respond")
 
-	response := gruenthttp.NewGetResponse(output)
+	response := gruenthttp.NewGetResponse(output.Run)
 	request.FiberContext.Status(fiber.StatusOK).JSON(response)
 }

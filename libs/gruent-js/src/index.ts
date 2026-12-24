@@ -1,73 +1,76 @@
-import { Model, Organization, Space, Connection } from '@prisma/client'
-import { ListRequestOptions } from './request'
 import type { ChannelConfig } from '@gruent/libs/engine/channels/index'
-import healthcheck from './healthcheck'
-import { getUserById, userSearch } from './users'
-import { createSpace, updateSpaceById, getSpaceById, deleteSpaceById } from './spaces'
-import { getPolicies, listPolicies, Policy, updatePolicy } from './policies'
-import { CreateChannelInput } from './channels/create'
+import { Connection, Model, Organization, Space } from '@prisma/client'
+import { addApiKey, listApiKeys, removeApiKey } from './apiKeys'
 import {
-  getOrganizationById,
-  updateOrganization,
-  createOrganization,
-  deleteOrganizationById,
-} from './organizations'
-import {
-  listMembers,
-  addMember,
-  removeMember,
-  changeMemberRole,
-  inviteMember,
-} from './organizations/members'
-import {
-  listPermissionSets,
-  addPermissionSet,
-  updatePermissionSet,
-  deletePermissionSet,
-} from './permissions'
-import { listApiKeys, removeApiKey, addApiKey } from './apiKeys'
-import { getChannelExecution, listChannelExecutions } from './channels/executions'
-import {
-  deleteModel,
-  getModel,
-  updateModel,
-  createModel,
-  CreateModelInput,
-  listModels,
-} from './models'
+  refresh,
+  signinCredentials,
+  signinMagicLink,
+  signup,
+  updatePassword,
+  verifyMagicLink,
+} from './auth'
+import { getCertificate } from './certificates'
+import type { CreateTestRunInput } from './channels'
 import {
   channelStatus,
-  deleteChannel,
-  validateChannel,
   compileChannel,
+  createChannel,
+  createTestRun,
+  deleteChannel,
+  getChannel,
+  getTestRun,
   listChannels,
   publishChannel,
   unpublishChannel,
   updateChannelConfig,
-  getChannel,
-  createChannel,
+  validateChannel,
 } from './channels'
+import { CreateChannelInput } from './channels/create'
+import { getChannelExecution, listChannelExecutions } from './channels/executions'
 import {
   createConnection,
   deleteConnection,
-  listConnections,
   getConnection,
   healthcheckConnection,
+  listConnections,
   updateConnection,
 } from './connections'
-import { getCertificate } from './certificates'
-import { listSecrets, createSecret, updateSecret, deleteSecret } from './secrets'
-import { listTags, createTag, deleteTag } from './tags'
+import healthcheck from './healthcheck'
+import {
+  CreateModelInput,
+  createModel,
+  deleteModel,
+  getModel,
+  listModels,
+  updateModel,
+} from './models'
+import {
+  createOrganization,
+  deleteOrganizationById,
+  getOrganizationById,
+  updateOrganization,
+} from './organizations'
+import {
+  addMember,
+  changeMemberRole,
+  inviteMember,
+  listMembers,
+  removeMember,
+} from './organizations/members'
+import {
+  addPermissionSet,
+  deletePermissionSet,
+  listPermissionSets,
+  updatePermissionSet,
+} from './permissions'
+import { getPolicies, listPolicies, Policy, updatePolicy } from './policies'
+import { ListRequestOptions } from './request'
+import { createSecret, deleteSecret, listSecrets, updateSecret } from './secrets'
+import { createSpace, deleteSpaceById, getSpaceById, updateSpaceById } from './spaces'
+import { createTag, deleteTag, listTags } from './tags'
 import applyTagById from './tags/apply'
 import removeTagById from './tags/remove'
-import {
-  signinCredentials,
-  signinMagicLink,
-  signup,
-  verifyMagicLink,
-  refresh,
-  updatePassword,
-} from './auth'
+import { getUserById, userSearch } from './users'
 
 export type ClientOptions = Partial<{
   url: string | URL
@@ -222,6 +225,12 @@ export class Client {
         compileChannel(this.key, this._config, spaceId, channelId, channelConfig),
       delete: (spaceId: string, channelId: string) =>
         deleteChannel(this.key, this._config, spaceId, channelId),
+      testRuns: {
+        create: (spaceId: string, channelId: string, input: CreateTestRunInput) =>
+          createTestRun(this.key, this._config, spaceId, channelId, input),
+        get: (spaceId: string, channelId: string, runId: string) =>
+          getTestRun(this.key, this._config, spaceId, channelId, runId),
+      },
       executions: {
         list: (
           spaceId: string,
