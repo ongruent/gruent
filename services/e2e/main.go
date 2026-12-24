@@ -16,6 +16,7 @@ import (
 	"github.com/ongruent/gruent/services/e2e/api"
 	"github.com/ongruent/gruent/services/e2e/config"
 	"github.com/ongruent/gruent/services/e2e/internal/execution"
+	"github.com/ongruent/gruent/services/e2e/internal/reporting"
 	"github.com/rs/zerolog"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"google.golang.org/grpc"
@@ -64,9 +65,20 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("construct input executor: %w", err)
 	}
+	reporter, err := reporting.NewMinIOReporter(ctx, reporting.MinIOConfig{
+		Endpoint:        configuration.ArtifactStorageEndpoint,
+		AccessKeyID:     configuration.ArtifactStorageAccessKeyID,
+		SecretAccessKey: configuration.ArtifactStorageSecretAccessKey,
+		Bucket:          configuration.ArtifactStorageBucket,
+		Region:          configuration.ArtifactStorageRegion,
+		UseSSL:          configuration.ArtifactStorageUseSSL,
+	})
+	if err != nil {
+		return fmt.Errorf("construct report store: %w", err)
+	}
 	server, err := api.New(
 		controllerClient, configuration.MaxTotalInputs,
-		configuration.MaxConcurrentRuns, executor, nil,
+		configuration.MaxConcurrentRuns, executor, reporter,
 	)
 	if err != nil {
 		return fmt.Errorf("construct test-runner API: %w", err)

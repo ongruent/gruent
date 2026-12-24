@@ -13,25 +13,36 @@ import (
 
 // Config contains the E2E service's runtime configuration.
 type Config struct {
-	LogLevel                string
-	ServerPort              int
-	ControllerGRPCServerURL string
-	HTTPAPIBaseURL          string
-	MaxTotalInputs          uint64
-	MaxConcurrentRuns       int
-	OtelCollectorEndpoint   string
+	LogLevel                       string
+	ServerPort                     int
+	ControllerGRPCServerURL        string
+	HTTPAPIBaseURL                 string
+	MaxTotalInputs                 uint64
+	MaxConcurrentRuns              int
+	OtelCollectorEndpoint          string
+	ArtifactStorageEndpoint        string
+	ArtifactStorageAccessKeyID     string
+	ArtifactStorageSecretAccessKey string
+	ArtifactStorageBucket          string
+	ArtifactStorageRegion          string
+	ArtifactStorageUseSSL          bool
 }
 
 // Load reads config/e2e from Vault. Tests use local defaults and never contact Vault.
 func Load(ctx context.Context, env environment.Env) (*Config, error) {
 	if env == environment.Test {
 		return &Config{
-			LogLevel:                "error",
-			ServerPort:              9004,
-			ControllerGRPCServerURL: "127.0.0.1:9002",
-			HTTPAPIBaseURL:          "http://127.0.0.1:9001",
-			MaxTotalInputs:          10000,
-			MaxConcurrentRuns:       2,
+			LogLevel:                       "error",
+			ServerPort:                     9004,
+			ControllerGRPCServerURL:        "127.0.0.1:9002",
+			HTTPAPIBaseURL:                 "http://127.0.0.1:9001",
+			MaxTotalInputs:                 10000,
+			MaxConcurrentRuns:              2,
+			ArtifactStorageEndpoint:        "127.0.0.1:8675",
+			ArtifactStorageAccessKeyID:     "gruent",
+			ArtifactStorageSecretAccessKey: "gruentstorage!",
+			ArtifactStorageBucket:          "channel-artifacts",
+			ArtifactStorageRegion:          "us-east-1",
 		}, nil
 	}
 
@@ -61,12 +72,18 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 	maxTotalInputs := client.GetIntFromMap(values, "E2E_MAX_TOTAL_INPUTS")
 	maxConcurrentRuns := client.GetIntFromMap(values, "E2E_MAX_CONCURRENT_RUNS")
 	configuration := &Config{
-		LogLevel:                client.GetStringFromMap(values, "LOG_LEVEL"),
-		ServerPort:              client.GetIntFromMap(values, "E2E_SERVER_PORT"),
-		ControllerGRPCServerURL: client.GetStringFromMap(values, "CONTROLLER_GRPC_SERVER_URL"),
-		HTTPAPIBaseURL:          client.GetStringFromMap(values, "E2E_HTTP_API_BASE_URL"),
-		MaxConcurrentRuns:       maxConcurrentRuns,
-		OtelCollectorEndpoint:   client.GetStringFromMap(values, "OTEL_COLLECTOR_ENDPOINT"),
+		LogLevel:                       client.GetStringFromMap(values, "LOG_LEVEL"),
+		ServerPort:                     client.GetIntFromMap(values, "E2E_SERVER_PORT"),
+		ControllerGRPCServerURL:        client.GetStringFromMap(values, "CONTROLLER_GRPC_SERVER_URL"),
+		HTTPAPIBaseURL:                 client.GetStringFromMap(values, "E2E_HTTP_API_BASE_URL"),
+		MaxConcurrentRuns:              maxConcurrentRuns,
+		OtelCollectorEndpoint:          client.GetStringFromMap(values, "OTEL_COLLECTOR_ENDPOINT"),
+		ArtifactStorageEndpoint:        client.GetStringFromMap(values, "ARTIFACT_STORAGE_ENDPOINT"),
+		ArtifactStorageAccessKeyID:     client.GetStringFromMap(values, "ARTIFACT_STORAGE_ACCESS_KEY_ID"),
+		ArtifactStorageSecretAccessKey: client.GetStringFromMap(values, "ARTIFACT_STORAGE_SECRET_ACCESS_KEY"),
+		ArtifactStorageBucket:          client.GetStringFromMap(values, "ARTIFACT_STORAGE_BUCKET"),
+		ArtifactStorageRegion:          client.GetStringFromMap(values, "ARTIFACT_STORAGE_REGION"),
+		ArtifactStorageUseSSL:          client.GetBoolFromMap(values, "ARTIFACT_STORAGE_USE_SSL"),
 	}
 	if configuration.ServerPort <= 0 || configuration.ServerPort > 65535 {
 		return nil, errors.New("E2E_SERVER_PORT must be a valid TCP port")
@@ -82,6 +99,9 @@ func Load(ctx context.Context, env environment.Env) (*Config, error) {
 	}
 	if maxConcurrentRuns <= 0 {
 		return nil, errors.New("E2E_MAX_CONCURRENT_RUNS must be positive")
+	}
+	if configuration.ArtifactStorageEndpoint == "" || configuration.ArtifactStorageBucket == "" {
+		return nil, errors.New("ARTIFACT_STORAGE_ENDPOINT and ARTIFACT_STORAGE_BUCKET are required")
 	}
 	configuration.MaxTotalInputs = uint64(maxTotalInputs)
 	return configuration, nil

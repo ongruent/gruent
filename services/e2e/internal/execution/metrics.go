@@ -1,7 +1,6 @@
 package execution
 
 import (
-	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -129,9 +128,9 @@ func (m *measurements) finish(bucket int, status int, latency time.Duration, cod
 		existing.LastOccurredAt = timestamppb.New(now)
 		return
 	}
-	if len(m.aggregated) >= testrunner.MaxAggregatedErrors {
+	if len(m.aggregated) >= testrunner.MaxAggregatedErrors-1 {
 		code = "SUBMISSION_ERRORS_AGGREGATED"
-		message = fmt.Sprintf("additional submission errors aggregated after %d distinct errors", testrunner.MaxAggregatedErrors)
+		message = "additional submission errors aggregated to preserve the report error limit"
 		key = code + "\x00" + message
 		if existing := m.aggregated[key]; existing != nil {
 			existing.Count++

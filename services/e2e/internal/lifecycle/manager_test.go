@@ -323,10 +323,13 @@ func TestSuccessfulReportCompletesAfterCancellationRequest(t *testing.T) {
 	persisting := make(chan struct{})
 	release := make(chan struct{})
 	var persisted *testrunner.Report
-	reporter := reporterFunc(func(_ context.Context, report *testrunner.Report) (*testrunner.ReportRef, error) {
+	reporter := reporterFunc(func(reportContext context.Context, report *testrunner.Report) (*testrunner.ReportRef, error) {
 		persisted = report
 		close(persisting)
 		<-release
+		if err := reportContext.Err(); err != nil {
+			return nil, err
+		}
 		return &testrunner.ReportRef{StorageKey: "reports/run-1", ReportVersion: testrunner.ReportAPIVersion}, nil
 	})
 	executor := executorFunc(func(context.Context, *testrunner.StartRunRequest, *testrunner.RunConfiguration, ProgressFunc) (*ExecutionResult, error) {
@@ -354,9 +357,12 @@ func TestSuccessfulReportCompletesAfterCancellationRequest(t *testing.T) {
 func TestSuccessfulReportCompletesAfterShutdownRequest(t *testing.T) {
 	persisting := make(chan struct{})
 	release := make(chan struct{})
-	reporter := reporterFunc(func(_ context.Context, _ *testrunner.Report) (*testrunner.ReportRef, error) {
+	reporter := reporterFunc(func(reportContext context.Context, _ *testrunner.Report) (*testrunner.ReportRef, error) {
 		close(persisting)
 		<-release
+		if err := reportContext.Err(); err != nil {
+			return nil, err
+		}
 		return &testrunner.ReportRef{StorageKey: "reports/run-1", ReportVersion: testrunner.ReportAPIVersion}, nil
 	})
 	executor := executorFunc(func(context.Context, *testrunner.StartRunRequest, *testrunner.RunConfiguration, ProgressFunc) (*ExecutionResult, error) {
