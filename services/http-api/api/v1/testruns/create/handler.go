@@ -5,16 +5,15 @@ import (
 )
 
 type Input struct {
-	BearerToken          string         `validate:"required"`
-	OrgId                string         `validate:"required"`
-	SpaceId              string         `validate:"required"`
-	ChannelId            string         `validate:"required"`
-	PlanFingerprint      string         `validate:"required"`
+	BearerToken          string `validate:"required"`
+	SpaceId              string `validate:"required"`
+	ChannelId            string `validate:"required"`
+	PlanFingerprint      string
 	Payloads             []inputPayload `validate:"required"`
 	DurationSeconds      float64        `validate:"required"`
 	MaxRequestsPerSecond float64        `validate:"required"`
 	LifecycleCurve       string         `validate:"required"`
-	MaxTotalInputs       uint64         `validate:"required"`
+	MaxTotalInputs       uint64
 }
 
 type Output struct {
@@ -29,7 +28,7 @@ type Output struct {
 // @Produce json
 // @Param spaceId query string true "Space ID"
 // @Param channelId query string true "Channel ID"
-// @Success 202
+// @Success 201
 // @Router /test-runs [post]
 // @Security ApiKeyAuth
 func Handler(ctx *fiber.Ctx) error {

@@ -17,7 +17,7 @@ func parse(ctx *fiber.Ctx) (*gruenthttp.Request[Input], error) {
 	values := Input{
 		BearerToken: *bearerToken,
 		SpaceId:     ctx.Query("spaceId"),
-		ChannelId:   ctx.Query("channelId"),
+		ChannelId:   ctx.Params("channelId", ctx.Query("channelId")),
 		RunId:       ctx.Params("runId"),
 	}
 	return &gruenthttp.Request[Input]{

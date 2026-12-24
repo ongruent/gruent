@@ -1,47 +1,19 @@
 'use client'
 
-import { FC, useCallback, useEffect, useMemo, useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { handleDeleteChannel } from '@gruent/hub/actions/channels'
+import { BreadcrumbSeparator } from '@gruent/hub/components/layouts/AppShell/Topbar'
+import UserMenu from '@gruent/hub/components/layouts/AppShell/UserMenu'
 import ChannelEditor from '@gruent/hub/components/organisms/ChannelEditor'
-import type { ChannelConfig } from '@gruent/libs/legacy/engine/channels/index'
-import { useQuery } from '@tanstack/react-query'
-import gruentClient from '@gruent/hub/lib/gruent'
-import {
-  CircleXIcon,
-  ClipboardIcon,
-  EllipsisVerticalIcon,
-  FileSearchIcon,
-  HistoryIcon,
-  LoaderCircleIcon,
-  MousePointerClickIcon,
-  PlusIcon,
-  SaveIcon,
-  ShareIcon,
-  SplineIcon,
-  Trash2Icon,
-} from 'lucide-react'
-import useChannelEditorStore from '@gruent/hub/stores/channelEditorStore'
-import StepLibraryPane from '@gruent/hub/components/organisms/ChannelEditor/StepLibraryPane'
-import StepOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/StepOptionsPane'
 import ChannelOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/ChannelOptionsPane'
-import NoteOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/NoteOptionsPane'
-import Modal from '@gruent/libs/frontend/components/Modal'
 import ExecutionHistory from '@gruent/hub/components/organisms/ChannelEditor/ExecutionHistory'
 import InspectorSection from '@gruent/hub/components/organisms/ChannelEditor/InspectorSection'
-import { addToast } from '@gruent/libs/frontend/hooks/useToast'
-import useChannelConfig from '@gruent/libs/frontend/hooks/useChannelConfig'
-import copyToClipboard from '@gruent/libs/frontend/util/copyToClipboard'
-import { openModal } from '@gruent/libs/frontend/hooks/useModal'
-import Link from 'next/link'
-import Image from 'next/image'
-import UserMenu from '@gruent/hub/components/layouts/AppShell/UserMenu'
-import { BreadcrumbSeparator } from '@gruent/hub/components/layouts/AppShell/Topbar'
-import dayjs from 'dayjs'
-import { Space } from '@prisma/client'
-import { Organization } from '@prisma/client'
-import { handleDeleteChannel } from '@gruent/hub/actions/channels'
-import { useRouter } from 'next/navigation'
+import NoteOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/NoteOptionsPane'
+import StepLibraryPane from '@gruent/hub/components/organisms/ChannelEditor/StepLibraryPane'
+import StepOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/StepOptionsPane'
+import TestRun from '@gruent/hub/components/organisms/ChannelEditor/TestRun'
 import useAuth from '@gruent/hub/hooks/useAuth'
+import gruentClient from '@gruent/hub/lib/gruent'
+import useChannelEditorStore from '@gruent/hub/stores/channelEditorStore'
 import { Alert, AlertDescription, AlertTitle } from '@gruent/libs/frontend/components/core/alert'
 import { Button } from '@gruent/libs/frontend/components/core/button'
 import {
@@ -51,6 +23,35 @@ import {
   DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@gruent/libs/frontend/components/core/dropdown-menu'
+import Modal from '@gruent/libs/frontend/components/Modal'
+import useChannelConfig from '@gruent/libs/frontend/hooks/useChannelConfig'
+import { openModal } from '@gruent/libs/frontend/hooks/useModal'
+import { addToast } from '@gruent/libs/frontend/hooks/useToast'
+import copyToClipboard from '@gruent/libs/frontend/util/copyToClipboard'
+import type { ChannelConfig } from '@gruent/libs/legacy/engine/channels/index'
+import { Organization, Space } from '@prisma/client'
+import { useQuery } from '@tanstack/react-query'
+import dayjs from 'dayjs'
+import { AnimatePresence, motion } from 'framer-motion'
+import {
+  CircleXIcon,
+  ClipboardIcon,
+  EllipsisVerticalIcon,
+  FileSearchIcon,
+  FlaskConicalIcon,
+  HistoryIcon,
+  LoaderCircleIcon,
+  MousePointerClickIcon,
+  PlusIcon,
+  SaveIcon,
+  ShareIcon,
+  SplineIcon,
+  Trash2Icon,
+} from 'lucide-react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import { FC, useCallback, useEffect, useMemo, useState } from 'react'
 
 const breadcrumbLinkClassName =
   'truncate rounded-md px-2 py-1 text-muted-foreground transition hover:bg-sidebar-accent hover:text-foreground'
@@ -85,6 +86,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
   >()
 
   const [stepLibraryOpen, setStepLibraryOpen] = useState(true)
+  const [testRunId, setTestRunId] = useState<string>()
   const { accessToken } = useAuth()
 
   const currentStep = useChannelEditorStore((state) => state.currentStep)
@@ -139,6 +141,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
   // Reset the channel editor store on initial load
   useEffect(() => {
     resetChannelEditorStore()
+    setTestRunId(undefined)
   }, [channelId, resetChannelEditorStore])
 
   // Update steps and edges whenever the database is queried
@@ -471,6 +474,19 @@ const ChannelByIdEditClientPage: FC<Props> = ({
             Save
           </Button>
           <Button
+            variant="outline"
+            size="sm"
+            disabled={channelStatus !== 'PUBLISHED'}
+            title={
+              channelStatus === 'PUBLISHED'
+                ? 'Test the published channel'
+                : 'Publish the channel to start a test run'
+            }
+            onClick={() => openModal('channelTestRun')}
+          >
+            <FlaskConicalIcon /> Test
+          </Button>
+          <Button
             variant="ghost"
             size="icon-sm"
             className="text-muted-foreground"
@@ -546,6 +562,21 @@ const ChannelByIdEditClientPage: FC<Props> = ({
         id="channelEditor"
         className="relative flex min-h-0 grow overflow-hidden border-t border-sidebar-border bg-background text-foreground"
       >
+        <Modal
+          id="channelTestRun"
+          title="Test channel"
+          description="Send a configurable load to the published channel and monitor the run."
+          showTitle
+          showAccept={false}
+        >
+          <TestRun
+            spaceId={spaceId}
+            channelId={channelId}
+            published={channelStatus === 'PUBLISHED'}
+            runId={testRunId}
+            onRunIdChange={setTestRunId}
+          />
+        </Modal>
         <Modal
           id="channelExecutionsTable"
           title="Execution history"

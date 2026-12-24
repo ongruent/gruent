@@ -52,6 +52,25 @@ async function apiRequest<ResponseData>(
     // Send request
     const response = await fetch(route.toString(), requestOptions)
 
+    // Preserve service and gateway failures, including plain-text upstream errors.
+    if ([502, 503, 504].includes(response.status)) {
+      const responseText = await response.text()
+      try {
+        const responseBody = JSON.parse(responseText) as ApiResponse<ResponseData> & {
+          error?: string
+        }
+        return {
+          data: null,
+          errors: responseBody.errors ?? [responseBody.error ?? 'API is temporarily unavailable'],
+        }
+      } catch (_e) {
+        return {
+          data: null,
+          errors: [responseText || 'API is temporarily unavailable'],
+        }
+      }
+    }
+
     // Handle 500 errors
     if (response.status === 500) {
       return {

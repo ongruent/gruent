@@ -2,6 +2,7 @@ package testrunsCreate
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -34,8 +35,12 @@ var lifecycleCurves = map[string]testrunner.LifecycleCurve{
 
 func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	request.Span.AddEvent("execute")
+	organizationID, err := resolveOrganization(request.Context, request.Input.SpaceId, request.Input.ChannelId)
+	if err != nil {
+		return nil, err
+	}
 	request.Span.SetAttributes(
-		attribute.String("request.Input.OrgId", request.Input.OrgId),
+		attribute.String("request.OrgId", organizationID),
 		attribute.String("request.Input.SpaceId", request.Input.SpaceId),
 		attribute.String("request.Input.ChannelId", request.Input.ChannelId),
 	)
@@ -55,7 +60,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		})
 	}
 	runRequest := &testrunner.StartRunRequest{
-		RunId: *runID, OrgId: request.Input.OrgId, SpaceId: request.Input.SpaceId,
+		RunId: *runID, OrgId: organizationID, SpaceId: request.Input.SpaceId,
 		ChannelId: request.Input.ChannelId, PlanFingerprint: request.Input.PlanFingerprint,
 		Payloads:             payloads,
 		Duration:             durationpb.New(time.Duration(request.Input.DurationSeconds * float64(time.Second))),
@@ -71,6 +76,9 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 
 	client, err := e2eservice.New(config.VaultConf.E2EGrpcServiceUrl)
 	if err != nil {
+		if errors.Is(err, e2eservice.ErrDisabled) {
+			return nil, fiber.NewError(fiber.StatusServiceUnavailable, "channel testing is unavailable: test service is not configured")
+		}
 		return nil, err
 	}
 	defer client.Close()

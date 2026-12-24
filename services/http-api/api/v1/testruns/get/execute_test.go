@@ -61,7 +61,7 @@ func TestExecuteGetsRun(t *testing.T) {
 		RunID  string `json:"runId"`
 		Status string `json:"status"`
 	}
-	if err := json.Unmarshal(output.Report, &report); err != nil {
+	if err := json.Unmarshal(output.Run, &report); err != nil {
 		t.Fatal(err)
 	}
 	if report.RunID != "run-1" || report.Status != "RUN_STATUS_RUNNING" {
@@ -72,6 +72,17 @@ func TestExecuteGetsRun(t *testing.T) {
 func TestExecuteRejectsRunOutsideSpace(t *testing.T) {
 	setupRunner(t, &testrunner.Run{
 		RunId: "run-1", Configuration: &testrunner.RunConfiguration{SpaceId: "space-2", ChannelId: "channel-1"},
+	})
+	_, err := execute(runRequest())
+	fiberError, ok := err.(*fiber.Error)
+	if !ok || fiberError.Code != fiber.StatusNotFound {
+		t.Fatalf("error = %v; want 404", err)
+	}
+}
+
+func TestExecuteRejectsRunOutsideChannel(t *testing.T) {
+	setupRunner(t, &testrunner.Run{
+		RunId: "run-1", Configuration: &testrunner.RunConfiguration{SpaceId: "space-1", ChannelId: "channel-2"},
 	})
 	_, err := execute(runRequest())
 	fiberError, ok := err.(*fiber.Error)
