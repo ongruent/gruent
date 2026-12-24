@@ -104,9 +104,17 @@ async function apiRequest<ResponseData>(
 
     // Handle 404 errors
     if (response.status === 404) {
-      return {
-        data: null,
-        errors: ['API route not found'],
+      try {
+        const responseBody = (await response.json()) as ApiResponse<ResponseData>
+        return {
+          data: null,
+          errors: responseBody.errors ?? ['API route not found'],
+        }
+      } catch (_e) {
+        return {
+          data: null,
+          errors: ['API route not found'],
+        }
       }
     }
 
