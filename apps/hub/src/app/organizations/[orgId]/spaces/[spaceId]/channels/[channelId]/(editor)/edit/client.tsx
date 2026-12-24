@@ -27,6 +27,7 @@ import ChannelOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/C
 import NoteOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/NoteOptionsPane'
 import Modal from '@gruent/libs/frontend/components/Modal'
 import ExecutionHistory from '@gruent/hub/components/organisms/ChannelEditor/ExecutionHistory'
+import TestRunReports from '@gruent/hub/components/organisms/TestRunReports'
 import InspectorSection from '@gruent/hub/components/organisms/ChannelEditor/InspectorSection'
 import { addToast } from '@gruent/libs/frontend/hooks/useToast'
 import useChannelConfig from '@gruent/libs/frontend/hooks/useChannelConfig'
@@ -470,6 +471,12 @@ const ChannelByIdEditClientPage: FC<Props> = ({
           <Button variant="outline" size="sm" onClick={handleSave}>
             Save
           </Button>
+          <TestRunReports
+            orgId={orgId}
+            spaceId={spaceId}
+            channelId={channelId}
+            variant="icon"
+          />
           <Button
             variant="ghost"
             size="icon-sm"

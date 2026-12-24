@@ -22,6 +22,8 @@ func TestRegister(t *testing.T) {
 		routes := app.GetRoutes()
 
 		apitest.AssertRouteExists(t, routes, "POST", "/testruns/")
+		apitest.AssertRouteExists(t, routes, "GET", "/testruns/reports")
 		apitest.AssertRouteExists(t, routes, "GET", "/testruns/:runId")
+		apitest.AssertRouteExists(t, routes, "GET", "/testruns/:runId/report")
 	})
 }
