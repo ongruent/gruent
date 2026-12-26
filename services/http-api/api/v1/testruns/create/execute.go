@@ -2,6 +2,7 @@ package testrunsCreate
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
@@ -71,6 +72,9 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 
 	client, err := e2eservice.New(config.VaultConf.E2EGrpcServiceUrl)
 	if err != nil {
+		if errors.Is(err, e2eservice.ErrDisabled) {
+			return nil, fiber.NewError(fiber.StatusServiceUnavailable, "channel testing is unavailable: test service is not configured")
+		}
 		return nil, err
 	}
 	defer client.Close()

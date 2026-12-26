@@ -1,6 +1,8 @@
 package testrunsGet
 
 import (
+	"encoding/json"
+
 	"github.com/gofiber/fiber/v2"
 )
 
@@ -12,7 +14,7 @@ type Input struct {
 }
 
 type Output struct {
-	Report []byte
+	Run json.RawMessage
 }
 
 // Handler returns a test run only when it belongs to the authorized channel.
