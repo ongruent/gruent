@@ -6,6 +6,7 @@ import { CreateTestRunInput } from './types'
 const createTestRun = async (
   key: string,
   config: ClientConfig,
+  orgId: string,
   spaceId: string,
   channelId: string,
   input: CreateTestRunInput,
@@ -13,7 +14,7 @@ const createTestRun = async (
   const url = new URL(config.url)
   url.pathname = `v1/channels/${channelId}/test-runs`
 
-  const query = new URLSearchParams({ spaceId })
+  const query = new URLSearchParams({ orgId, spaceId })
   return await apiRequest<{ id: string }>(url, 'POST', input, {
     authorization: key,
     headers: { 'Content-Type': 'application/json' },

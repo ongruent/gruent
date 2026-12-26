@@ -226,8 +226,8 @@ export class Client {
       delete: (spaceId: string, channelId: string) =>
         deleteChannel(this.key, this._config, spaceId, channelId),
       testRuns: {
-        create: (spaceId: string, channelId: string, input: CreateTestRunInput) =>
-          createTestRun(this.key, this._config, spaceId, channelId, input),
+        create: (orgId: string, spaceId: string, channelId: string, input: CreateTestRunInput) =>
+          createTestRun(this.key, this._config, orgId, spaceId, channelId, input),
         get: (spaceId: string, channelId: string, runId: string) =>
           getTestRun(this.key, this._config, spaceId, channelId, runId),
       },

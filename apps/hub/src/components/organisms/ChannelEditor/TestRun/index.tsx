@@ -35,6 +35,7 @@ type PayloadDraft = TestRunPayload & { key: string }
 type DurationUnit = 'seconds' | 'minutes' | 'hours'
 
 type Props = {
+  orgId: string
   spaceId: string
   channelId: string
   published: boolean
@@ -133,7 +134,7 @@ const Metric: FC<{ label: string; value: ReactNode; tone?: 'green' | 'red' | 'am
   </div>
 )
 
-const TestRun: FC<Props> = ({ spaceId, channelId, published, runId, onRunIdChange }) => {
+const TestRun: FC<Props> = ({ orgId, spaceId, channelId, published, runId, onRunIdChange }) => {
   const { accessToken } = useAuth()
   const [payloads, setPayloads] = useState<PayloadDraft[]>(() => [
     { ...newPayload(), key: 'payload-1' },
@@ -247,6 +248,7 @@ const TestRun: FC<Props> = ({ spaceId, channelId, published, runId, onRunIdChang
     setStarting(true)
     try {
       const { data, errors } = await gruentClient(accessToken).channels.testRuns.create(
+        orgId,
         spaceId,
         channelId,
         {

@@ -570,6 +570,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
           showAccept={false}
         >
           <TestRun
+            orgId={orgId}
             spaceId={spaceId}
             channelId={channelId}
             published={channelStatus === 'PUBLISHED'}

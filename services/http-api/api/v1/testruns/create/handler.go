@@ -6,6 +6,7 @@ import (
 
 type Input struct {
 	BearerToken          string `validate:"required"`
+	OrgId                string `validate:"required"`
 	SpaceId              string `validate:"required"`
 	ChannelId            string `validate:"required"`
 	PlanFingerprint      string
@@ -26,6 +27,7 @@ type Output struct {
 // @Tags channels
 // @Accept json
 // @Produce json
+// @Param orgId query string true "Organization ID"
 // @Param spaceId query string true "Space ID"
 // @Param channelId query string true "Channel ID"
 // @Success 201
