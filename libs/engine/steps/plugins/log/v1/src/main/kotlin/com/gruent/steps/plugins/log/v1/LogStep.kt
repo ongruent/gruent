@@ -11,15 +11,12 @@ import com.gruent.steps.api.StepFactory
 import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.StepSpec
 import com.gruent.steps.config.ConfigValidationException
-import kotlinx.serialization.SerializationException
+import com.gruent.steps.data.Payloads
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.util.Base64
 
 /** Creates `log@1` steps. */
@@ -83,7 +80,8 @@ class LogStep(
     val attributes = linkedMapOf(ATTRIBUTE_INPUT to "data")
     message.contentType?.let { attributes[ATTRIBUTE_CONTENT_TYPE] = it }
 
-    val json = parseJson(message.payload)
+    val json = message.json
+    val bytes = message.bytes ?: ByteArray(0)
     when {
       json != null -> {
         val redacted = redaction?.let { redact(json, it) } ?: json
@@ -91,11 +89,11 @@ class LogStep(
       }
       redaction != null -> attributes[ATTRIBUTE_PAYLOAD_OMITTED] = "input is not JSON, so sensitive fields cannot be redacted"
       else -> {
-        val text = decodeUtf8(message.payload)
+        val text = Payloads.decodeUtf8(bytes)
         if (text != null) {
           putData(attributes, text, null)
         } else {
-          putData(attributes, Base64.getEncoder().encodeToString(message.payload), "base64")
+          putData(attributes, Base64.getEncoder().encodeToString(bytes), "base64")
         }
       }
     }
@@ -124,34 +122,7 @@ class LogStep(
     /** Upper bound of the recorded input, so a large payload can't flood the log pipeline. */
     const val MAX_DATA_CHARS = 64 * 1024
 
-    private val json = Json
     private val prettyJson = Json { prettyPrint = true }
-
-    private fun parseJson(payload: ByteArray): JsonElement? {
-      val text = decodeUtf8(payload) ?: return null
-      if (text.isBlank()) return null
-      return try {
-        json.parseToJsonElement(text).takeUnless {
-          // The parser accepts bare words such as `hello`; the only unquoted JSON values are numbers,
-          // booleans and null.
-          it is JsonPrimitive && !it.isString && it.content !in setOf("true", "false", "null") && it.content.toBigDecimalOrNull() == null
-        }
-      } catch (_: SerializationException) {
-        null
-      } catch (_: IllegalArgumentException) {
-        null
-      }
-    }
-
-    private fun decodeUtf8(payload: ByteArray): String? = try {
-      Charsets.UTF_8.newDecoder()
-        .onMalformedInput(CodingErrorAction.REPORT)
-        .onUnmappableCharacter(CodingErrorAction.REPORT)
-        .decode(ByteBuffer.wrap(payload))
-        .toString()
-    } catch (_: CharacterCodingException) {
-      null
-    }
 
     /**
      * Replaces the value at every path of [redaction]. Paths use variable syntax: `a.b` descends into

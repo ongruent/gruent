@@ -11,7 +11,6 @@ import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.StepSpec
 import com.gruent.steps.config.ConfigValidationException
 import com.gruent.steps.data.FieldPath
-import com.gruent.steps.data.Payloads
 import com.gruent.steps.plugins.compare.v1.CompareConfig.ComparisonsItem
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -150,7 +149,7 @@ class CompareStep(
       context.logger.log(LogLevel.WARN, "Input is a signal without values", emptyMap())
       return false
     }
-    val input = Payloads.parseJson(message.payload)
+    val input = message.json
     if (input == null) {
       context.logger.log(LogLevel.WARN, "Input is not JSON", emptyMap())
       return false

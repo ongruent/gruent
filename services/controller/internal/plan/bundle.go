@@ -6,10 +6,10 @@ package plan
 //
 // # Hydration
 //
-// A runtime hydrates a plan by verifying and downloading the plan, then its bundle and payload schema
-// (see package signing), and then:
+// A runtime hydrates a plan by verifying and downloading the plan, then its bundle (see package
+// signing), and then:
 //
-//   - Models are used as is. Each model's Payload names the payload-schema table generated from it.
+//   - Models are used as is. Each model's Payload is the type resolved from its attributes.
 //   - Connections are configured from Attributes. Sensitive values are never embedded: each entry of
 //     SecretFields names an attribute whose value the runtime resolves from the secret reference, and each
 //     entry of CertificateFields names an attribute that refers to a certificate the runtime resolves.
@@ -36,7 +36,7 @@ type Model struct {
 	Name       string  `json:"name"`
 	Revision   string  `json:"revision"`
 	Attributes RawJSON `json:"attributes"`
-	// Payload is the payload type generated from the model.
+	// Payload is the payload type resolved from the model.
 	Payload Payload `json:"payload"`
 }
 

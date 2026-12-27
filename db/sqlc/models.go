@@ -227,8 +227,6 @@ type AppChannelDeployment struct {
 	PlanStorageKey             *string            `json:"plan_storage_key"`
 	DependencyBundleVersion    *string            `json:"dependency_bundle_version"`
 	DependencyBundleStorageKey *string            `json:"dependency_bundle_storage_key"`
-	PayloadSchemaVersion       *string            `json:"payload_schema_version"`
-	PayloadSchemaStorageKey    *string            `json:"payload_schema_storage_key"`
 	RoutingVersion             *string            `json:"routing_version"`
 	RoutingStorageKey          *string            `json:"routing_storage_key"`
 	MemoryMib                  *int32             `json:"memory_mib"`

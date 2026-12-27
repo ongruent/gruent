@@ -11,7 +11,6 @@ import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.StepSpec
 import com.gruent.steps.config.ConfigValidationException
 import com.gruent.steps.data.FieldPath
-import com.gruent.steps.data.Payloads
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -72,7 +71,7 @@ class ExistenceStep(
       context.logger.log(LogLevel.WARN, "Input is a signal without fields", emptyMap())
       return false
     }
-    val input = Payloads.parseJson(message.payload) as? JsonObject
+    val input = message.json as? JsonObject
     if (input == null) {
       context.logger.log(LogLevel.WARN, "Input is not a JSON object", emptyMap())
       return false

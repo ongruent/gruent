@@ -85,7 +85,6 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		output.Versions = &ArtifactVersions{
 			Plan:             response.GetPlanVersion(),
 			DependencyBundle: response.GetDependencyBundleVersion(),
-			PayloadSchema:    response.GetPayloadSchemaVersion(),
 			Routing:          response.GetRoutingVersion(),
 		}
 	}

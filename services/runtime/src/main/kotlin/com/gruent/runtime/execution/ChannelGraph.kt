@@ -1,5 +1,6 @@
 package com.gruent.runtime.execution
 
+import com.gruent.runtime.plan.PayloadType
 import com.gruent.runtime.plan.Plan
 import com.gruent.runtime.steps.StepRegistry
 import com.gruent.steps.api.SourceStep
@@ -19,6 +20,8 @@ data class Downstream(val fromPort: String, val to: String) {
 class GraphNode(
   val planStep: PlanStep,
   val step: Step,
+  /** The model every input message must match. For a source, the model of its trigger's payload. */
+  val inputType: PayloadType,
   /** The edges that receive this step's output, one entry per edge. */
   val downstream: List<Downstream>,
   /** Number of edges into this step. Its input closes once every upstream step has finished. */
@@ -44,8 +47,8 @@ class ChannelGraph private constructor(val nodes: Map<String, GraphNode>) {
 
   companion object {
     /**
-     * Validates the graph (edges reference existing steps, sources have no inputs, no cycles) and creates
-     * the step implementations with the plan's hydrated [connections].
+     * Validates the graph (edges reference existing steps, sources have no inputs, no cycles, every step
+     * has an input model) and creates the step implementations with the plan's hydrated [connections].
      */
     fun build(plan: Plan, registry: StepRegistry, connections: Map<String, String> = emptyMap()): ChannelGraph {
       val steps = plan.channel.graph.steps
@@ -65,13 +68,16 @@ class ChannelGraph private constructor(val nodes: Map<String, GraphNode>) {
       }
       checkAcyclic(ids, downstream.mapValues { (_, edges) -> edges.map { it.to } })
 
+      val payloads = plan.payloads.steps.associateBy { it.stepId }
       val nodes = linkedMapOf<String, GraphNode>()
       for (planStep in steps) {
         val step = registry.create(planStep, connections)
         if (step is SourceStep && (upstreamCount[planStep.id] ?: 0) > 0) {
           throw InvalidGraphException("source step ${planStep.id} cannot have inputs")
         }
-        nodes[planStep.id] = GraphNode(planStep, step, downstream[planStep.id].orEmpty(), upstreamCount[planStep.id] ?: 0)
+        val payload = payloads[planStep.id].let { if (step is SourceStep) it?.output else it?.input }
+          ?: throw InvalidGraphException("the plan has no input model for step ${planStep.id}")
+        nodes[planStep.id] = GraphNode(planStep, step, payload.type, downstream[planStep.id].orEmpty(), upstreamCount[planStep.id] ?: 0)
       }
       return ChannelGraph(nodes)
     }

@@ -1,6 +1,11 @@
 package com.gruent.runtime
 
+import com.gruent.runtime.plan.Payload
+import com.gruent.runtime.plan.PayloadKind
+import com.gruent.runtime.plan.PayloadType
+import com.gruent.runtime.plan.Payloads
 import com.gruent.runtime.plan.Plan
+import com.gruent.runtime.plan.StepPayload
 import com.gruent.runtime.steps.StepRegistry
 import com.gruent.steps.api.Step
 import com.gruent.steps.api.StepCategory
@@ -24,6 +29,12 @@ import java.util.concurrent.atomic.AtomicInteger
 const val CHANNEL_ID = "ch1"
 const val PLAN_VERSION = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
 
+private const val SIGNAL_PAYLOAD = """{"typeId": "sha256:signal", "type": {"kind": "signal"}}"""
+
+/** A model with two optional fields, as the controller resolves it. */
+private const val DEVICE_PAYLOAD =
+    """{"typeId": "sha256:m1", "modelRef": "m1", "type": {"kind": "object", "modelRef": "m1", "fields": [{"name": "deviceId", "type": {"kind": "string"}}, {"name": "temperatureC", "type": {"kind": "number"}}]}}"""
+
 /**
  * A plan as the controller compiles it for a timer source connected to a log step. Mirrors the Go
  * encoding, including nulls for empty slices.
@@ -38,6 +49,7 @@ fun timerToLogPlanJson(
     extraEdges: String = "",
     logDigest: String = LogConfig.definitionDigest,
     logRedaction: String = "",
+    extraPayloads: String = "",
 ): String = """
 {
   "apiVersion": "gruent.com/v1",
@@ -92,7 +104,11 @@ fun timerToLogPlanJson(
     ],
     "messageQueue": null
   },
-  "payloads": {"encoding": "flatbuffers", "schema": {"kind": "payload_schema", "version": "sha256:1", "key": "k"}, "namespace": "n", "steps": []},
+  "payloads": {"steps": [
+    {"stepId": "log", "input": $SIGNAL_PAYLOAD, "output": $SIGNAL_PAYLOAD},
+    {"stepId": "timer", "output": $SIGNAL_PAYLOAD}
+    $extraPayloads
+  ]},
   "dependencies": {"kind": "dependency_bundle", "version": "sha256:2", "key": "k"},
   "policies": {
     "runtime": {
@@ -105,7 +121,16 @@ fun timerToLogPlanJson(
 }
 """.trimIndent()
 
-fun timerToLogPlan(json: String = timerToLogPlanJson()): Plan = Plan.parse(json.toByteArray())
+/** Parses a plan. Steps that a test adds without a payload accept any input, like steps after a source without a model. */
+fun timerToLogPlan(json: String = timerToLogPlanJson()): Plan {
+    val plan = Plan.parse(json.toByteArray())
+    val known = plan.payloads.steps.map { it.stepId }.toSet()
+    val opaque = Payload(type = PayloadType(PayloadKind.BYTES))
+    val added = plan.channel.graph.steps.filter { it.id !in known }.map { StepPayload(it.id, opaque, opaque) }
+    return plan.copy(payloads = Payloads(plan.payloads.steps + added))
+}
+
+fun payloadJson(stepId: String, input: String) = """,{"stepId":"$stepId","input":{"typeId":"sha256:$stepId","type":$input}}"""
 
 data class LogEntry(
     val executionId: String,
@@ -120,6 +145,7 @@ class RecordingTelemetry : ExecutionTelemetry {
     val logs: MutableList<LogEntry> = Collections.synchronizedList(mutableListOf())
     val executions: MutableList<Pair<String, ExecutionStatus>> = Collections.synchronizedList(mutableListOf())
     val steps: MutableList<Pair<String, String>> = Collections.synchronizedList(mutableListOf())
+    val errors: MutableList<String?> = Collections.synchronizedList(mutableListOf())
     private val ids = AtomicInteger()
 
     override fun startExecution(info: ExecutionInfo): ExecutionRecorder {
@@ -139,6 +165,7 @@ class RecordingTelemetry : ExecutionTelemetry {
                 }
 
             override fun end(status: ExecutionStatus, error: Throwable?) {
+                errors += error?.message
                 executions += executionId to status
             }
         }
@@ -225,7 +252,12 @@ fun httpExistencePlanJson(): String = """
     "timer": [],
     "messageQueue": []
   },
-  "payloads": {"encoding": "flatbuffers", "schema": {"kind": "payload_schema", "version": "sha256:1", "key": "k"}, "namespace": "n", "steps": []},
+  "payloads": {"steps": [
+    {"stepId": "n_err", "input": $DEVICE_PAYLOAD, "output": $DEVICE_PAYLOAD},
+    {"stepId": "n_exists", "input": $DEVICE_PAYLOAD, "output": $DEVICE_PAYLOAD},
+    {"stepId": "n_ok", "input": $DEVICE_PAYLOAD, "output": $DEVICE_PAYLOAD},
+    {"stepId": "n_src", "output": $DEVICE_PAYLOAD}
+  ]},
   "dependencies": {"kind": "dependency_bundle", "version": "sha256:2", "key": "k"},
   "policies": {
     "runtime": {

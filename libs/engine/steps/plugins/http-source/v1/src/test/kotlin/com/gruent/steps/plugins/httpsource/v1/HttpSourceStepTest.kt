@@ -34,8 +34,8 @@ class HttpSourceStepTest {
   fun `the request body starts the execution`() {
     val trigger = request("""{"id":"d1"}""", "application/json")
     val message = step().receive(trigger, context(trigger))
-    assertEquals(StepMessage.Kind.DATA, message.kind)
-    assertEquals("""{"id":"d1"}""", String(message.payload))
+    assertEquals(StepMessage.Kind.JSON, message.kind)
+    assertEquals("""{"id":"d1"}""", message.json.toString())
     assertEquals("application/json", message.contentType)
     assertEquals(mapOf("method" to "POST", "bytes" to "11", "contentType" to "application/json"), logged.single())
   }
@@ -45,6 +45,14 @@ class HttpSourceStepTest {
     val trigger = request("")
     val message = step("""{"method":"GET","responseMode":"async","responseTimeout":10}""").receive(trigger, context(trigger))
     assertEquals(StepMessage.Kind.SIGNAL, message.kind)
+  }
+
+  @Test
+  fun `a body that is not JSON is passed on as bytes`() {
+    val trigger = request("""{"id":""", "application/json")
+    val message = step().receive(trigger, context(trigger))
+    assertEquals(StepMessage.Kind.BYTES, message.kind)
+    assertEquals("""{"id":""", String(message.bytes!!))
   }
 
   @Test

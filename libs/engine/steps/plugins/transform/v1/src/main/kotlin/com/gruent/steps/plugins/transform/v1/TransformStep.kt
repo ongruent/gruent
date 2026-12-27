@@ -10,7 +10,6 @@ import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.StepSpec
 import com.gruent.steps.config.ConfigValidationException
 import com.gruent.steps.data.FieldPath
-import com.gruent.steps.data.Payloads
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -93,10 +92,8 @@ class TransformException(message: String) : Exception(message)
  */
 class TransformStep(private val rules: List<Rule>) : MessageStep() {
   override suspend fun process(message: StepMessage, context: ExecutionContext, emit: suspend (StepMessage) -> Unit) {
-    val input = (if (message.kind == StepMessage.Kind.DATA) Payloads.parseJson(message.payload) else null)
-      ?: throw TransformException("the input is not JSON")
-    val output = transform(input)
-    emit(StepMessage.data(output.toString().toByteArray(), "application/json"))
+    val input = message.json ?: throw TransformException("the input is not JSON")
+    emit(StepMessage.json(transform(input)))
   }
 
   fun transform(input: JsonElement): JsonObject {

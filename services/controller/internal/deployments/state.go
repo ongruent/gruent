@@ -53,10 +53,9 @@ type State struct {
 
 	DesiredState string
 	// The artifacts of the desired version. They are nil until a version has been prepared
-	// successfully. Plan is the desired version; it pins the dependency bundle and payload schema.
+	// successfully. Plan is the desired version; it pins the dependency bundle.
 	Plan             *ArtifactRef
 	DependencyBundle *ArtifactRef
-	PayloadSchema    *ArtifactRef
 	Routing          *ArtifactRef
 
 	// The static resource and concurrency contract of the desired version, copied from the plan.

@@ -44,7 +44,6 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 	}
 	planRef := prepared.artifact(plan.ArtifactPlan)
 	bundle := prepared.artifact(plan.ArtifactDependencyBundle)
-	schema := prepared.artifact(plan.ArtifactPayloadSchema)
 	routing := prepared.artifact(plan.ArtifactRouting)
 
 	resources := prepared.Policies.Deployment.Resources
@@ -56,8 +55,6 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 		PlanStorageKey:             &planRef.Key,
 		DependencyBundleVersion:    &bundle.Version,
 		DependencyBundleStorageKey: &bundle.Key,
-		PayloadSchemaVersion:       &schema.Version,
-		PayloadSchemaStorageKey:    &schema.Key,
 		RoutingVersion:             &routing.Version,
 		RoutingStorageKey:          &routing.Key,
 		MemoryMib:                  int32Ptr(resources.MemoryMiB),
@@ -137,7 +134,6 @@ func stateFromRow(row sqlcdb.AppChannelDeployment) State {
 	}
 	state.Plan = artifactRef(row.DesiredVersion, row.PlanStorageKey)
 	state.DependencyBundle = artifactRef(row.DependencyBundleVersion, row.DependencyBundleStorageKey)
-	state.PayloadSchema = artifactRef(row.PayloadSchemaVersion, row.PayloadSchemaStorageKey)
 	state.Routing = artifactRef(row.RoutingVersion, row.RoutingStorageKey)
 	return state
 }

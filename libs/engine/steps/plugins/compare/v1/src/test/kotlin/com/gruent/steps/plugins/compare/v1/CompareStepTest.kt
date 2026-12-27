@@ -5,6 +5,7 @@ import com.gruent.steps.api.ExecutionLogger
 import com.gruent.steps.api.StepConfigurationException
 import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.StepSpec
+import com.gruent.steps.data.Payloads
 import com.gruent.steps.api.Trigger
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -43,7 +44,8 @@ class CompareStepTest {
 
   private suspend fun route(step: CompareStep, input: String): String? {
     var port: String? = null
-    step.process(StepMessage.data(input.toByteArray()), context) { port = it.port }
+    val message = Payloads.parseJson(input.toByteArray())?.let { StepMessage.json(it) } ?: StepMessage.bytes(input.toByteArray())
+    step.process(message, context) { port = it.port }
     return port
   }
 

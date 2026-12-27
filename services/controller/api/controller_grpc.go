@@ -140,7 +140,6 @@ func compileResponse(diagnostics []compiler.Diagnostic, resolved []types.Resolve
 	if artifacts != nil {
 		response.PlanVersion = artifacts.EncodedPlan.Version
 		response.DependencyBundleVersion = artifacts.EncodedBundle.Version
-		response.PayloadSchemaVersion = artifacts.EncodedSchema.Version
 		response.RoutingVersion = artifacts.EncodedRouting.Version
 	}
 	return response, nil
@@ -202,7 +201,6 @@ func toProto(state deployments.State) *pb.Deployment {
 	}
 	deployment.Plan = artifactRef(state.Plan)
 	deployment.DependencyBundle = artifactRef(state.DependencyBundle)
-	deployment.PayloadSchema = artifactRef(state.PayloadSchema)
 	deployment.Routing = artifactRef(state.Routing)
 	return deployment
 }

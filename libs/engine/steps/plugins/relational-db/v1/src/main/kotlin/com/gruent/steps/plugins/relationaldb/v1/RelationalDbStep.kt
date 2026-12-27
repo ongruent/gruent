@@ -11,7 +11,6 @@ import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.StepSpec
 import com.gruent.steps.config.ConfigValidationException
 import com.gruent.steps.data.FieldPath
-import com.gruent.steps.data.Payloads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -109,7 +108,7 @@ class RelationalDbStep(
   private val driver: RelationalDriver,
 ) : MessageStep() {
   override suspend fun process(message: StepMessage, context: ExecutionContext, emit: suspend (StepMessage) -> Unit) {
-    val input = if (parameters.isEmpty()) JsonNull else Payloads.parseJson(message.payload)
+    val input = if (parameters.isEmpty()) JsonNull else message.json
       ?: throw IllegalArgumentException("the input is not JSON, so the statement's input values can't be read")
     val values = parameters.map { path -> bindable(path.values(input).singleOrNull()) }
     val rows = withContext(Dispatchers.IO) { driver.execute(statement, values) }

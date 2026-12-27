@@ -1,9 +1,8 @@
 // Package plan defines the artifacts that the controller compiles from a channel configuration:
 //
-//   - Plan: the channel graph, publish strategy, policies, payload types, and metadata. Runtimes execute it.
+//   - Plan: the channel graph, publish strategy, policies, payload models, and metadata. Runtimes execute it.
 //   - DependencyBundle: the models, connections, secrets and certificates the plan references, so runtimes
 //     can hydrate them.
-//   - PayloadSchema: the FlatBuffers schema of the step input and output payloads.
 //   - RoutingArtifact: the source bindings and expected input models, for source services (see
 //     libs/engine/routing, which also defines the route table entries that point to it).
 //
@@ -13,8 +12,8 @@
 // a new version, and an unchanged channel always compiles to the same versions. Artifacts contain no
 // timestamps or other per-compilation values.
 //
-// A Plan pins the versions of its DependencyBundle and PayloadSchema, and the RoutingArtifact pins the
-// Plan's version, so verifying a plan (see package signing) fixes the whole set.
+// A Plan pins the version of its DependencyBundle, and the RoutingArtifact pins the Plan's version, so
+// verifying a plan (see package signing) fixes the whole set.
 package plan
 
 import (
@@ -36,7 +35,6 @@ const (
 const (
 	ArtifactPlan             = "plan"
 	ArtifactDependencyBundle = "dependency_bundle"
-	ArtifactPayloadSchema    = "payload_schema"
 	ArtifactRouting          = routing.ArtifactRouting
 	ArtifactRouteEntry       = routing.ArtifactRouteEntry
 )
@@ -162,31 +160,23 @@ type Edge struct {
 	ToPort   string `json:"toPort"`
 }
 
-// PayloadEncodingFlatBuffers means that step inputs and outputs are ByteArrays holding FlatBuffer data.
-const PayloadEncodingFlatBuffers = "flatbuffers"
-
-// Payloads describes the payload of every step input and output.
+// Payloads describes the payload of every step input and output. Runtimes validate each step's input
+// against its model.
 type Payloads struct {
-	Encoding string `json:"encoding"`
-	// Schema is the FlatBuffers schema (.fbs) that defines every payload table.
-	Schema ArtifactRef `json:"schema"`
-	// Namespace of the payload tables in the schema.
-	Namespace string        `json:"namespace"`
-	Steps     []StepPayload `json:"steps"`
+	Steps []StepPayload `json:"steps"`
 }
 
-// StepPayload is the resolved input and output payload of a step.
+// StepPayload is the resolved input and output payload of a step: the model the step declares, or the one
+// calculated from the source's model and the steps in between.
 type StepPayload struct {
 	StepID string `json:"stepId"`
-	// Input is absent for source steps.
+	// Input is absent for source steps, whose trigger payload must match Output.
 	Input  *Payload `json:"input,omitempty"`
 	Output *Payload `json:"output,omitempty"`
 }
 
-// Payload is a payload type: the root table in the payload schema, the type's resolved shape, and the
-// model it was declared by, if any.
+// Payload is a payload type: the type's resolved shape and the model it was declared by, if any.
 type Payload struct {
-	Table    string     `json:"table"`
 	TypeID   string     `json:"typeId"`
 	ModelRef string     `json:"modelRef,omitempty"`
 	Type     types.Type `json:"type"`

@@ -45,12 +45,8 @@ type Presigner interface {
 // Key returns the storage key of an artifact, e.g.
 // "orgs/o1/spaces/s1/channels/c1/plan/<sha256 hex>.json".
 func Key(orgID, spaceID, channelID, kind, version string) string {
-	extension := ".json"
-	if kind == plan.ArtifactPayloadSchema {
-		extension = ".fbs"
-	}
 	digest := strings.TrimPrefix(version, plan.DigestPrefix)
-	return fmt.Sprintf("orgs/%s/spaces/%s/channels/%s/%s/%s%s", orgID, spaceID, channelID, kind, digest, extension)
+	return fmt.Sprintf("orgs/%s/spaces/%s/channels/%s/%s/%s.json", orgID, spaceID, channelID, kind, digest)
 }
 
 // SignatureKey returns the storage key of an artifact's signature envelope.
@@ -82,11 +78,7 @@ func Upload(ctx context.Context, store Store, signer *signing.Signer, ref plan.A
 		return Reference{}, fmt.Errorf("artifact %s does not match its version", ref.Key)
 	}
 
-	contentType := "application/json"
-	if ref.Kind == plan.ArtifactPayloadSchema {
-		contentType = "text/plain; charset=utf-8"
-	}
-	if err := putIfMissing(ctx, store, reference.Key, data, contentType); err != nil {
+	if err := putIfMissing(ctx, store, reference.Key, data, "application/json"); err != nil {
 		return Reference{}, err
 	}
 

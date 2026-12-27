@@ -4,16 +4,15 @@ Compiles channels into signed, versioned artifacts and records their desired dep
 
 ## Artifacts
 
-`Publish` compiles a channel's saved configuration into four artifacts:
+`Publish` compiles a channel's saved configuration into three artifacts:
 
 | Artifact | Contents | Consumer |
 | --- | --- | --- |
-| **Plan** (`plan.Plan`) | Channel graph, publish strategy, bindings, payload types, runtime and deployment policies, and metadata. Pins the versions of its dependency bundle and payload schema. | Runtimes |
+| **Plan** (`plan.Plan`) | Channel graph, publish strategy, bindings, the payload model of every step, runtime and deployment policies, and metadata. Pins the version of its dependency bundle. | Runtimes |
 | **DependencyBundle** (`plan.DependencyBundle`) | Models, connections, and references to secrets and certificates. | Runtimes (hydration) |
-| **Payload schema** (`.fbs`) | FlatBuffers tables for every step input and output, and for every model. | Runtimes |
 | **Routing** (`routing.Artifact`) | Source bindings, expected input models, and concurrency limits. Pins the plan version. | Source services |
 
-An artifact's identity is its kind plus its version, which is `sha256:<hex>` of the artifact's canonical content. The storage key is derived from that identity (`orgs/<org>/spaces/<space>/channels/<channel>/<kind>/<hex>.json|.fbs`). Artifacts are never overwritten. An unchanged channel always compiles to the same versions. Editor layout and step order don't affect versions; resource and concurrency values do.
+An artifact's identity is its kind plus its version, which is `sha256:<hex>` of the artifact's canonical content. The storage key is derived from that identity (`orgs/<org>/spaces/<space>/channels/<channel>/<kind>/<hex>.json`). Artifacts are never overwritten. An unchanged channel always compiles to the same versions. Editor layout and step order don't affect versions; resource and concurrency values do.
 
 A delivery URL is not part of the identity. Later deployment integration will give runtimes short-lived presigned URLs (`artifacts.Presigner`).
 
@@ -41,7 +40,7 @@ Runtimes resolve secret and certificate references with their own credentials wh
 
 ## Payload types
 
-At runtime, step inputs and outputs are `ByteArray`s holding FlatBuffer data. The controller resolves each step's types from the source's declared model and propagates them through the graph using step type contracts (`internal/types`):
+At runtime, steps exchange parsed JSON values, and the runtime checks every step's input against its model. The controller resolves each step's types from the source's declared model and propagates them through the graph using step type contracts (`internal/types`):
 
 - A timer emits a signal.
 - Other sources emit their model, or raw bytes if they don't declare one.
@@ -50,7 +49,7 @@ At runtime, step inputs and outputs are `ByteArray`s holding FlatBuffer data. Th
 - A step that declares `inputModel::model` requires its input to be assignable to that model.
 - Edges must carry a data type the target step accepts.
 
-FlatBuffer schemas are generated from the resolved types (`internal/flatbuffers`), separately from inference. Each step also gets a list of `variables` (for example `input.device.temperatureC`), so frontend tooling can offer variable references and type-check string templates.
+The plan lists the resolved input and output model of every step in `payloads.steps`. A step's input model is the one it declares, or else the calculated type it receives. Each step also gets a list of `variables` (for example `input.device.temperatureC`), so frontend tooling can offer variable references and type-check string templates.
 
 ## Soft compilation
 
@@ -128,5 +127,3 @@ pnpm nx test controller
 # Also run the Postgres integration test against a migrated database:
 CONTROLLER_TEST_DATABASE_URL=postgresql://gruent:gruent@localhost:5432/gruent pnpm nx test controller
 ```
-
-If `flatc` is installed, the tests also compile the generated FlatBuffers schemas with it.

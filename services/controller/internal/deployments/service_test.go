@@ -43,7 +43,6 @@ func (m *memoryStore) RecordPrepared(_ context.Context, p Prepared) (State, erro
 	state.DesiredState = DesiredPublished
 	state.Plan = ref(plan.ArtifactPlan)
 	state.DependencyBundle = ref(plan.ArtifactDependencyBundle)
-	state.PayloadSchema = ref(plan.ArtifactPayloadSchema)
 	state.Routing = ref(plan.ArtifactRouting)
 	state.MemoryMiB = p.Policies.Deployment.Resources.MemoryMiB
 	state.MemoryReservationMiB = p.Policies.Deployment.Resources.MemoryReservationMiB
@@ -154,7 +153,7 @@ func TestPublishRecordsDesiredStateWithoutObservingIt(t *testing.T) {
 	if state.DesiredState != DesiredPublished || state.PreparationStatus != PreparationReady {
 		t.Fatalf("unexpected state: %+v", state)
 	}
-	if state.Plan == nil || state.DependencyBundle == nil || state.PayloadSchema == nil || state.Routing == nil {
+	if state.Plan == nil || state.DependencyBundle == nil || state.Routing == nil {
 		t.Fatal("artifact references were not recorded")
 	}
 	if state.MemoryMiB != 256 || state.MemoryReservationMiB != 256 || state.MaxConcurrentExecutions != 4 {
@@ -176,7 +175,6 @@ func TestPublishRecordsDesiredStateWithoutObservingIt(t *testing.T) {
 	for kind, ref := range map[string]*ArtifactRef{
 		plan.ArtifactPlan:             state.Plan,
 		plan.ArtifactDependencyBundle: state.DependencyBundle,
-		plan.ArtifactPayloadSchema:    state.PayloadSchema,
 		plan.ArtifactRouting:          state.Routing,
 	} {
 		var envelope signing.Envelope
@@ -191,8 +189,8 @@ func TestPublishRecordsDesiredStateWithoutObservingIt(t *testing.T) {
 	if err := json.Unmarshal(planData, &published); err != nil {
 		t.Fatal(err)
 	}
-	if published.Dependencies.Version != state.DependencyBundle.Version || published.Payloads.Schema.Version != state.PayloadSchema.Version {
-		t.Fatal("the plan does not pin the recorded dependency bundle and payload schema")
+	if published.Dependencies.Version != state.DependencyBundle.Version {
+		t.Fatal("the plan does not pin the recorded dependency bundle")
 	}
 	var routingArtifact plan.RoutingArtifact
 	if err := json.Unmarshal(files.Objects[state.Routing.StorageKey], &routingArtifact); err != nil {

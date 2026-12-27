@@ -37,7 +37,6 @@ type Diagnostic struct {
 type ArtifactVersions struct {
 	Plan             string `json:"plan"`
 	DependencyBundle string `json:"dependencyBundle"`
-	PayloadSchema    string `json:"payloadSchema"`
 	Routing          string `json:"routing"`
 }
 
