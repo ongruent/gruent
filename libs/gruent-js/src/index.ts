@@ -9,7 +9,6 @@ import {
   updatePassword,
   verifyMagicLink,
 } from './auth'
-import { getCertificate } from './certificates'
 import type { CreateTestRunInput } from './channels'
 import {
   channelStatus,

@@ -1,4 +1,3 @@
-import Container from '../Container'
 import Image from 'next/image'
 import Link from 'next/link'
 
@@ -11,58 +10,65 @@ import {
   riTwitterXFill,
   riYoutubeFill,
 } from '@mwarnerdotme/react-remixicon'
-import { CoffeeIcon, HeartIcon } from 'lucide-react'
 import MailchimpNewsletterForm from './MailchimpNewsletterForm'
 
 const Footer = async () => {
   return (
-    <footer className="pt-24 pb-32 bg-gray-100 z-10">
-      <Container>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-0">
+    <footer className="z-10 border-t bg-sidebar py-16">
+      <div className="mx-auto max-w-6xl px-5 sm:px-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
           <section className="flex flex-col">
             <Image
-              src="/img/logos/mark-cutout-secondary.png"
-              alt="Gruent logo"
-              width={30}
-              height={30}
+              src="/img/logos/fullmark.png"
+              alt="Gruent"
+              width={134}
+              height={32}
+              className="h-8 w-auto self-start"
+              unoptimized
             />
             <div className="grow hidden md:block" />
             <ul className="flex gap-4 mt-2 md:mt-0">
               <li>
-                <Link href="https://discord.gg/prAJjW426d" target="_blank">
+                <Link href="https://discord.gg/prAJjW426d" target="_blank" aria-label="Discord">
                   <RemixIcon icon={riDiscordFill} />
                 </Link>
               </li>
               <li>
-                <Link href="https://x.com/gruent_com" target="_blank">
+                <Link href="https://x.com/gruent_com" target="_blank" aria-label="X">
                   <RemixIcon icon={riTwitterXFill} />
                 </Link>
               </li>
               <li>
-                <Link href="https://bsky.app/profile/gruent.bsky.social" target="_blank">
+                <Link
+                  href="https://bsky.app/profile/gruent.bsky.social"
+                  target="_blank"
+                  aria-label="Bluesky"
+                >
                   <RemixIcon icon={riBlueskyFill} />
                 </Link>
               </li>
               <li>
-                <Link href="https://github.com/ongruent" target="_blank">
+                <Link href="https://github.com/ongruent/gruent" target="_blank" aria-label="GitHub">
                   <RemixIcon icon={riGithubFill} />
                 </Link>
               </li>
               <li>
-                <Link href="https://linkedin.com/company/gruent" target="_blank">
+                <Link
+                  href="https://linkedin.com/company/gruent"
+                  target="_blank"
+                  aria-label="LinkedIn"
+                >
                   <RemixIcon icon={riLinkedinFill} />
                 </Link>
               </li>
               <li>
-                <Link href="https://youtube.com/@gruent" target="_blank">
+                <Link href="https://youtube.com/@gruent" target="_blank" aria-label="YouTube">
                   <RemixIcon icon={riYoutubeFill} />
                 </Link>
               </li>
             </ul>
-            <p className="mt-2 text-gray-500">&copy; {new Date().getFullYear()} IOTEA, Inc.</p>
-            <p className="text-gray-400 text-sm">
-              Made with <HeartIcon size="1em" className="text-red-700" /> and plenty of{' '}
-              <CoffeeIcon size="1em" className="text-green-700" />
+            <p className="mt-2 text-sm text-muted-foreground">
+              &copy; {new Date().getFullYear()} IOTEA, Inc.
             </p>
           </section>
           <section>
@@ -161,7 +167,7 @@ const Footer = async () => {
             </ul>
           </section> */}
         </div>
-      </Container>
+      </div>
     </footer>
   )
 }
