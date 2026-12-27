@@ -3,6 +3,7 @@ dist
 tmp
 /out-tsc
 coverage.out
+build
 
 # dependencies
 node_modules
@@ -72,9 +73,6 @@ Thumbs.db
 # Live reload triggers
 *.rebuild
 stdout*
-
-# Instrumentation
-tempo-data
 
 # Helm chart dependencies
 *.tgz
