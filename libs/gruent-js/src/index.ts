@@ -35,6 +35,9 @@ import {
   listConnections,
   updateConnection,
 } from './connections'
+import { getCertificate } from './certificates'
+import getTestRunReport from './testRuns/get'
+import listTestRunReports from './testRuns/list'
 import healthcheck from './healthcheck'
 import {
   CreateModelInput,
@@ -239,6 +242,17 @@ export class Client {
         ) => listChannelExecutions(this.key, this._config, spaceId, channelId, options),
         get: (spaceId: string, channelExecutionId: string) =>
           getChannelExecution(this.key, this._config, spaceId, channelExecutionId),
+      },
+    }
+  }
+
+  public get testRuns() {
+    return {
+      reports: {
+        list: (orgId: string, spaceId: string, channelId: string) =>
+          listTestRunReports(this.key, this._config, orgId, spaceId, channelId),
+        get: (orgId: string, spaceId: string, channelId: string, runId: string) =>
+          getTestRunReport(this.key, this._config, orgId, spaceId, channelId, runId),
       },
     }
   }

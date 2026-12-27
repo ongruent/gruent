@@ -6,6 +6,7 @@ import UserMenu from '@gruent/hub/components/layouts/AppShell/UserMenu'
 import ChannelEditor from '@gruent/hub/components/organisms/ChannelEditor'
 import ChannelOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/ChannelOptionsPane'
 import ExecutionHistory from '@gruent/hub/components/organisms/ChannelEditor/ExecutionHistory'
+import TestRunReports from '@gruent/hub/components/organisms/TestRunReports'
 import InspectorSection from '@gruent/hub/components/organisms/ChannelEditor/InspectorSection'
 import NoteOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/NoteOptionsPane'
 import StepLibraryPane from '@gruent/hub/components/organisms/ChannelEditor/StepLibraryPane'
@@ -473,6 +474,12 @@ const ChannelByIdEditClientPage: FC<Props> = ({
           <Button variant="outline" size="sm" onClick={handleSave}>
             Save
           </Button>
+          <TestRunReports
+            orgId={orgId}
+            spaceId={spaceId}
+            channelId={channelId}
+            variant="icon"
+          />
           <Button
             variant="outline"
             size="sm"

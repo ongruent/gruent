@@ -3,6 +3,7 @@ import DeploymentStatusBadge from '@gruent/hub/components/molecules/DeploymentSt
 import PageHeader, { PageContent } from '@gruent/hub/components/molecules/PageHeader'
 import StatCard from '@gruent/hub/components/molecules/StatCard'
 import ChannelExecutionsTable from '@gruent/hub/components/organisms/ChannelExecutionsTable'
+import TestRunReports from '@gruent/hub/components/organisms/TestRunReports'
 import gruentClient from '@gruent/hub/lib/gruent'
 import { getChannelExecutionCounts } from '@gruent/hub/lib/server/channelMetrics'
 import apiField from '@gruent/hub/util/apiField'
@@ -108,12 +109,15 @@ const ChannelDetailsPage = async ({ params, searchParams }) => {
           </span>
         }
         actions={
-          <Button variant="outline" asChild>
-            <Link href={`/organizations/${orgId}/spaces/${spaceId}/channels/${channelId}/edit`}>
-              <SquarePenIcon />
-              <span>Edit</span>
-            </Link>
-          </Button>
+          <>
+            <TestRunReports orgId={orgId} spaceId={spaceId} channelId={channelId} />
+            <Button variant="outline" asChild>
+              <Link href={`/organizations/${orgId}/spaces/${spaceId}/channels/${channelId}/edit`}>
+                <SquarePenIcon />
+                <span>Edit</span>
+              </Link>
+            </Button>
+          </>
         }
       />
       <div className="mb-8 grid grid-cols-1 gap-3 sm:grid-cols-3">
