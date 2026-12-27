@@ -1,5 +1,6 @@
 package com.gruent.runtime.plan
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -17,6 +18,8 @@ data class Plan(
     val publishStrategy: PublishStrategy = PublishStrategy(),
     val channel: Channel,
     val bindings: Bindings = Bindings(),
+    /** The resolved model of every step's input and output, which the runtime enforces. */
+    val payloads: Payloads = Payloads(),
     /** The plan's dependency bundle (see [com.gruent.runtime.dependencies.DependencyBundle]). */
     val dependencies: ArtifactRef? = null,
     val policies: Policies,
@@ -91,6 +94,42 @@ data class Redaction(val modelRef: String = "", val paths: List<String> = emptyL
 
 @Serializable
 data class Edge(val from: String, val fromPort: String = "", val to: String, val toPort: String = "")
+
+@Serializable
+data class Payloads(val steps: List<StepPayload> = emptyList())
+
+/** The models of a step: the ones it declares, or the ones the controller calculated. Sources have no input. */
+@Serializable
+data class StepPayload(val stepId: String, val input: Payload? = null, val output: Payload? = null)
+
+@Serializable
+data class Payload(val modelRef: String = "", val type: PayloadType)
+
+/** The shape of a payload (`types.Type` in services/controller/internal/types). */
+@Serializable
+data class PayloadType(
+    val kind: PayloadKind,
+    val fields: List<PayloadField> = emptyList(),
+    val items: PayloadType? = null,
+)
+
+@Serializable
+data class PayloadField(val name: String, val type: PayloadType, val required: Boolean = false)
+
+@Serializable
+enum class PayloadKind(val value: String) {
+    @SerialName("object") OBJECT("object"),
+    @SerialName("array") ARRAY("array"),
+    @SerialName("string") STRING("string"),
+    @SerialName("number") NUMBER("number"),
+    @SerialName("boolean") BOOLEAN("boolean"),
+
+    /** An opaque payload without a model, e.g. of an HTTP source that declares none. Accepts anything. */
+    @SerialName("bytes") BYTES("bytes"),
+
+    /** A trigger without data, e.g. a timer tick. */
+    @SerialName("signal") SIGNAL("signal"),
+}
 
 @Serializable
 data class Bindings(

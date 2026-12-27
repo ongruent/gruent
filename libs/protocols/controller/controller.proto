@@ -54,8 +54,10 @@ message CompileResponse {
   // Versions Publish would produce. Set only for valid channel compilations.
   string planVersion = 4;
   string dependencyBundleVersion = 5;
-  string payloadSchemaVersion = 6;
   string routingVersion = 7;
+
+  reserved 6;
+  reserved "payloadSchemaVersion";
 }
 
 message PublishRequest {
@@ -121,11 +123,12 @@ message Deployment {
   // "published" or "unpublished".
   string desiredState = 2;
   // Artifacts of the desired version. Unset until a version has been prepared. The plan pins its
-  // dependency bundle and payload schema.
+  // dependency bundle.
   ArtifactRef plan = 3;
   ArtifactRef routing = 4;
   ArtifactRef dependencyBundle = 15;
-  ArtifactRef payloadSchema = 16;
+  reserved 16;
+  reserved "payloadSchema";
 
   // Static resource and concurrency contract of the desired version.
   int32 memoryMiB = 5;

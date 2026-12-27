@@ -66,17 +66,18 @@ func CompileStep(ctx context.Context, input StepInput, resolver Resolver) (*Step
 		}
 	}
 
+	stepInput := types.InputType(typeStep, upstream)
 	if ok {
-		if err := c.compileLibraryStep(&step, upstream); err != nil {
+		if err := c.compileLibraryStep(&step, stepInput); err != nil {
 			return nil, err
 		}
 	}
 
 	output, diagnostics := types.ResolveStep(typeStep, upstream)
 	c.diagnostics = append(c.diagnostics, diagnostics...)
-	resolved := types.Resolved{StepID: node.ID, Input: upstream, Output: output, Variables: []types.Variable{}}
-	if upstream != nil {
-		resolved.Variables = types.Variables(*upstream)
+	resolved := types.Resolved{StepID: node.ID, Input: stepInput, Output: output, Variables: []types.Variable{}}
+	if stepInput != nil {
+		resolved.Variables = types.Variables(*stepInput)
 	}
 	if c.diagnostics == nil {
 		c.diagnostics = []Diagnostic{}

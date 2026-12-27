@@ -32,7 +32,7 @@ The API hosts the HTTP source ingress (`services/http-api/services/ingress`, whi
    to artifact storage, and deploys its worker as above.
 2. The API reconciles its route table from storage every few seconds. A request for a routed channel is
    published as an HTTP `Invocation` to `gruent.v1.invocations.<channel ID>` with NATS request/reply. The
-   source step turns the body into the first message, and the HTTP response step that the execution reaches
+   source step parses the body into the first message, the worker checks it against the source's model, and the HTTP response step that the execution reaches
    sets the reply's status, headers and body. The API answers with the reply as is, without the legacy
    `{"data":…}` envelope. In `async` mode the API answers `202 Accepted` with `{"invocationId":…}` once the
    worker admits the execution.
@@ -52,6 +52,9 @@ curl -i -X POST http://localhost:9001/v1/trigger/http/<channel ID> \
 curl -i -X POST http://localhost:9001/v1/trigger/http/<channel ID> \
   -H 'Content-Type: application/json' -d '{}'                  # 500
 ```
+
+With `deviceId` as an optional text field of the source's model, `{}` takes the `failure` branch. If the model
+requires it, or the body has a value of another type, the execution fails at the source instead (also `500`).
 
 The API logs `Routing HTTP triggers to the runtime` when it picks up the channel. After changing the
 runtime, run `pnpm nx run runtime:image` and restart the channel's worker so that it uses the new image
@@ -109,7 +112,8 @@ runtime could tell when an execution finished. The Kotlin contract replaces it w
   trigger mechanism anymore: the controller compiles source configuration into bindings, and sources (the
   timer trigger here, source services later) produce invocations. The legacy timer's cron scheduler is
   therefore `sources/TimerTrigger`, and the timer step only records the tick and emits a signal.
-- `StepMessage` is `SIGNAL` or `DATA` (bytes + content type), replacing the legacy `IoData` data types.
+- `StepMessage` is `SIGNAL`, `JSON` (a parsed `JsonElement`) or `BYTES` (opaque data from a source without a
+  model), with a content type, replacing the legacy `IoData` data types.
 - `ExecutionContext` carries the execution ID, plan version, trigger and an `ExecutionLogger` scoped to the
   step, replacing the per-node tracer/meter/zerolog setup.
 - The previous sketch's mutable `hostCtx`/`scope`/`config` fields and `stop()` that closed shared channels
@@ -120,6 +124,16 @@ downstream edge and fan-in by counting upstream completions, `withTimeout(maxInv
 any step cancelling the execution. `Admission` enforces `maxConcurrentExecutions` and
 `maxQueuedExecutions`; work beyond both is overflow (timers skip the tick, HTTP answers 429 through the
 reply). Invocations for another plan version, channel or binding are rejected.
+
+**Payload types.** The source step deserializes the trigger's JSON once, and steps pass the `JsonElement`
+along. It is immutable, so branches share it and a step that changes the data emits a new value. Before a step
+receives a message, the executor checks it against the step's input model in the plan (`payloads.steps`,
+declared or calculated by the controller); the source step checks the trigger's payload against its model.
+Fields the model doesn't have are allowed, optional fields can be missing or null, and required fields must have
+a value. The first mismatch fails the execution with the step, field path, expected type and actual type, e.g.
+`step n_src failed: input.readings[1].celsius: expected number, got string`; values are never included. A
+source without a model accepts any payload: JSON is still parsed, and anything else is passed on as bytes. A
+plan without a step's model is rejected.
 
 **Timers run in the worker.** The routing contract assigns triggers to source services, which don't run
 yet. Until they do, the worker schedules its plan's timer bindings and publishes the invocations to NATS
@@ -171,12 +185,12 @@ and fails the step for a required one; input that isn't JSON fails the step.
 **HTTP source step** (port of the legacy HTTP source node): the plan's HTTP binding carries the route,
 method, response mode and timeout, and `routing.Ingress` publishes each request as an invocation and waits
 for the reply. The step turns the request body into the execution's first message with the request's
-content type, or into a signal when the request has no body. Bodies are not checked against the request
-model: input that isn't JSON goes to `failure` in conditional steps.
+content type, or into a signal when the request has no body. A source with a model therefore needs a JSON body
+that matches it. Without a model, input that isn't JSON goes to `failure` in conditional steps.
 
 **HTTP response step** (port of the legacy HTTP response node): the first input of an HTTP-triggered
 execution becomes the response (`ExecutionContext.respond`): the configured status and headers, and the input
-as the body with its content type. The worker sends it as the sync reply once the execution completes, so
+as the body (JSON is serialized again, so its whitespace can differ from the request) with its content type. The worker sends it as the sync reply once the execution completes, so
 later steps still run; without a response step, a completed execution answers 200 with no body.
 
 **Relational database step**: binds the compiled parameters from the JSON input (missing values as NULL)
@@ -202,10 +216,8 @@ Ed25519 signature contract (`libs/engine/signing`) is implemented with the JDK.
   (including the message queue source) make the plan fail to apply, and the worker reports `failed`.
 - Connections with certificate fields (e.g. MQTT client certificates) are not hydrated yet; only steps
   whose connections use secrets or nothing sensitive can run.
-- Payloads are the trigger's raw bytes (JSON for HTTP and queues), not the FlatBuffers encoding the plan
-  describes.
 - HTTP replies: sync invocations answer with the HTTP response step's response, or 200 with no body without
-  one; 504 on timeout and 500 on failure (including a request body the steps can't use). Nothing consumes
+  one; 504 on timeout and 500 on failure (including a request body that doesn't match the source's model). Nothing consumes
   queues yet, and downstream events are not produced.
 - Deploying happens during `Publish`: if Kubernetes is unreachable, publishing returns an error and must be
   retried; there is no periodic reconciliation of desired state, and the controller doesn't resync workers

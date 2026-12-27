@@ -4,6 +4,8 @@ import com.gruent.runtime.CHANNEL_ID
 import com.gruent.runtime.PLAN_VERSION
 import com.gruent.runtime.RecordingTelemetry
 import com.gruent.runtime.edgeJson
+import com.gruent.runtime.payloadJson
+import com.gruent.runtime.plan.Plan
 import com.gruent.runtime.processingStepJson
 import com.gruent.runtime.testFactory
 import com.gruent.runtime.testRegistry
@@ -19,7 +21,10 @@ import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.Trigger
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -28,8 +33,8 @@ import java.time.Instant
 /** Emits "a" and "b" for every input. */
 private class SplitStep : MessageStep() {
   override suspend fun process(message: StepMessage, context: ExecutionContext, emit: suspend (StepMessage) -> Unit) {
-    emit(StepMessage.data("a".toByteArray()))
-    emit(StepMessage.data("b".toByteArray()))
+    emit(StepMessage.json(JsonPrimitive("a")))
+    emit(StepMessage.json(JsonPrimitive("b")))
   }
 }
 
@@ -47,15 +52,25 @@ private class SlowStep : MessageStep() {
 
 /** Sends "a" to the success branch and everything else to the failure branch. */
 private class IsAStep : ConditionalStep() {
-  override suspend fun evaluate(message: StepMessage, context: ExecutionContext): Boolean = String(message.payload) == "a"
+  override suspend fun evaluate(message: StepMessage, context: ExecutionContext): Boolean = message.json == JsonPrimitive("a")
+}
+
+/** Records the values it receives and passes them on. */
+private class RecordStep(private val received: MutableList<JsonElement?>) : MessageStep() {
+  override suspend fun process(message: StepMessage, context: ExecutionContext, emit: suspend (StepMessage) -> Unit) {
+    received += message.json
+    emit(message)
+  }
 }
 
 class ExecutorTest {
+  private val received = java.util.Collections.synchronizedList(mutableListOf<JsonElement?>())
   private val registry = testRegistry(
     testFactory("split") { SplitStep() },
     testFactory("fail") { FailStep() },
     testFactory("slow") { SlowStep() },
     testFactory("is-a") { IsAStep() },
+    testFactory("record") { RecordStep(received) },
   )
 
   private val tick = ExecutionRequest("inv1", "timer", Trigger(Trigger.TYPE_TIMER, "timer-timer", Instant.parse("2026-11-20T10:00:00Z")))
@@ -89,7 +104,7 @@ class ExecutorTest {
 
     assertEquals(ExecutionStatus.COMPLETED, result.status)
     assertEquals(1, telemetry.logs.count { it.stepId == "log" })
-    assertEquals(listOf("a", "b"), telemetry.logs.filter { it.stepId == "log2" }.map { it.attributes["data"] })
+    assertEquals(listOf("\"a\"", "\"b\""), telemetry.logs.filter { it.stepId == "log2" }.map { it.attributes["data"] })
   }
 
   @Test
@@ -106,8 +121,8 @@ class ExecutorTest {
     val result = executor(json, telemetry).execute(tick)
 
     assertEquals(ExecutionStatus.COMPLETED, result.status)
-    assertEquals(listOf("a"), telemetry.logs.filter { it.stepId == "pass" }.map { it.attributes["data"] })
-    assertEquals(listOf("b"), telemetry.logs.filter { it.stepId == "rejected" }.map { it.attributes["data"] })
+    assertEquals(listOf("\"a\""), telemetry.logs.filter { it.stepId == "pass" }.map { it.attributes["data"] })
+    assertEquals(listOf("\"b\""), telemetry.logs.filter { it.stepId == "rejected" }.map { it.attributes["data"] })
   }
 
   @Test
@@ -119,6 +134,42 @@ class ExecutorTest {
     assertEquals(ExecutionStatus.FAILED, result.status)
     assertTrue(result.error is StepFailedException)
     assertEquals(listOf(result.executionId to ExecutionStatus.FAILED), telemetry.executions)
+  }
+
+  @Test
+  fun `an input that does not match the step's model fails the step before it runs`() = runTest {
+    // split emits strings, but record expects numbers.
+    val json = timerToLogPlanJson(
+      extraSteps = processingStepJson("split", "split") + processingStepJson("record", "record"),
+      extraEdges = edgeJson("timer", "split") + edgeJson("split", "record"),
+      extraPayloads = payloadJson("record", """{"kind":"number"}"""),
+    )
+    val result = executor(json, RecordingTelemetry()).execute(tick)
+
+    assertEquals(ExecutionStatus.FAILED, result.status)
+    assertEquals("record", (result.error as StepFailedException).stepId)
+    assertEquals("step record failed: input: expected number, got string", result.error!!.message)
+    assertEquals(emptyList<JsonElement?>(), received)
+  }
+
+  @Test
+  fun `steps share the parsed value`() = runTest {
+    val json = timerToLogPlanJson(
+      extraSteps = processingStepJson("split", "split") + processingStepJson("r1", "record") + processingStepJson("r2", "record"),
+      extraEdges = edgeJson("timer", "split") + edgeJson("split", "r1") + edgeJson("r1", "r2"),
+      extraPayloads = payloadJson("r1", """{"kind":"string"}""") + payloadJson("r2", """{"kind":"string"}"""),
+    )
+    assertEquals(ExecutionStatus.COMPLETED, executor(json, RecordingTelemetry()).execute(tick).status)
+    val first = received.filter { it == JsonPrimitive("a") }
+    assertEquals(2, first.size)
+    assertSame(first[0], first[1])
+  }
+
+  @Test
+  fun `plans without the model of a step are rejected`() {
+    val json = timerToLogPlanJson(extraSteps = processingStepJson("split", "split"), extraEdges = edgeJson("timer", "split"))
+    val error = assertThrows<InvalidGraphException> { ChannelGraph.build(Plan.parse(json.toByteArray()), registry) }
+    assertTrue(error.message!!.contains("split"))
   }
 
   @Test

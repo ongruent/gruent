@@ -45,7 +45,7 @@ class LogStepTest {
 
   @Test
   fun `JSON input is pretty-printed at the configured level with the configured message`() = runTest {
-    val entry = log("""{"level":"warn","message":"Reading"}""", StepMessage.data("""{"a":1}""".toByteArray(), "application/json"))
+    val entry = log("""{"level":"warn","message":"Reading"}""", StepMessage.json(Json.parseToJsonElement("""{"a":1}""")))
     assertEquals(LogLevel.WARN, entry.level)
     assertEquals("Reading", entry.message)
     assertEquals("{\n    \"a\": 1\n}", entry.attributes["data"])
@@ -54,8 +54,8 @@ class LogStepTest {
 
   @Test
   fun `text and binary input`() = runTest {
-    assertEquals("hello", log("""{"level":"debug"}""", StepMessage.data("hello".toByteArray())).attributes["data"])
-    val binary = log("""{"level":"debug"}""", StepMessage.data(byteArrayOf(0xff.toByte(), 0x00)))
+    assertEquals("hello", log("""{"level":"debug"}""", StepMessage.bytes("hello".toByteArray())).attributes["data"])
+    val binary = log("""{"level":"debug"}""", StepMessage.bytes(byteArrayOf(0xff.toByte(), 0x00)))
     assertEquals("/wA=", binary.attributes["data"])
     assertEquals("base64", binary.attributes["dataEncoding"])
   }
@@ -67,7 +67,7 @@ class LogStepTest {
        "readings":[{"token":"t1","value":1},{"token":"t2","value":2}],"nested":[[{"secret":"s"}]]}
     """.trimIndent()
     val redaction = Redaction(listOf("password", "card.number", "readings[].token", "nested[][].secret", "missing.field"), "[REDACTED]")
-    val entry = log("""{"level":"info","redactionModelId":"m1"}""", StepMessage.data(input.toByteArray()), redaction)
+    val entry = log("""{"level":"info","redactionModelId":"m1"}""", StepMessage.json(Json.parseToJsonElement(input)), redaction)
     assertEquals(
       Json.parseToJsonElement(
         """
@@ -81,14 +81,14 @@ class LogStepTest {
 
   @Test
   fun `redaction fails closed for input that is not JSON`() = runTest {
-    val entry = log("""{"level":"info","redactionModelId":"m1"}""", StepMessage.data("password=p".toByteArray()), Redaction(listOf("password"), "[REDACTED]"))
+    val entry = log("""{"level":"info","redactionModelId":"m1"}""", StepMessage.bytes("password=p".toByteArray()), Redaction(listOf("password"), "[REDACTED]"))
     assertNull(entry.attributes["data"])
     assertFalse(entry.attributes["payloadOmitted"].isNullOrEmpty())
   }
 
   @Test
   fun `large input is truncated`() = runTest {
-    val entry = log("""{"level":"info"}""", StepMessage.data("x".repeat(LogStep.MAX_DATA_CHARS + 10).toByteArray()))
+    val entry = log("""{"level":"info"}""", StepMessage.bytes("x".repeat(LogStep.MAX_DATA_CHARS + 10).toByteArray()))
     assertEquals(LogStep.MAX_DATA_CHARS, entry.attributes.getValue("data").length)
     assertEquals("true", entry.attributes["dataTruncated"])
   }

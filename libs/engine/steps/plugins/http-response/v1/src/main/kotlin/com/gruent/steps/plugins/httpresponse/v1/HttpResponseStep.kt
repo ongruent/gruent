@@ -50,7 +50,7 @@ class HttpResponseStep(
 ) : MessageStep() {
   override suspend fun process(message: StepMessage, context: ExecutionContext, emit: suspend (StepMessage) -> Unit) {
     val responseHeaders = LinkedHashMap(headers)
-    val payload = if (body == HttpResponseConfig.Body.INPUT && message.kind == StepMessage.Kind.DATA) message.payload else null
+    val payload = if (body == HttpResponseConfig.Body.INPUT) message.encode() else null
     if (payload != null && message.contentType != null && headers.keys.none { it.equals(CONTENT_TYPE, ignoreCase = true) }) {
       responseHeaders[CONTENT_TYPE] = listOf(message.contentType!!)
     }

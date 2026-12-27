@@ -2,6 +2,7 @@ package com.gruent.steps.api
 
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.SendChannel
+import kotlinx.serialization.json.JsonElement
 import java.time.Instant
 
 /**
@@ -68,7 +69,10 @@ abstract class ConditionalStep : MessageStep() {
  * the source step that the invocation names to turn the trigger into the execution's first message.
  */
 abstract class SourceStep : Step {
-  /** Returns the first message of an execution started by [trigger]. */
+  /**
+   * Returns the first message of an execution started by [trigger]. This is the only place where a JSON
+   * payload is deserialized: every later step receives the parsed value.
+   */
   abstract fun receive(trigger: Trigger, context: ExecutionContext): StepMessage
 
   /** Sources forward the message from [receive], which the runtime places on their input. */
@@ -108,8 +112,12 @@ data class Trigger(
 /**
  * A message that flows along an edge within one execution.
  *
- * A [Kind.SIGNAL] carries no data (for example a timer tick). A [Kind.DATA] message carries [payload] bytes,
- * described by [contentType] when known.
+ * A [Kind.SIGNAL] carries no data (for example a timer tick). A [Kind.JSON] message carries a parsed [json]
+ * value, and a [Kind.BYTES] message opaque [bytes], which only sources without a model emit.
+ * [contentType] describes the data when known.
+ *
+ * The runtime checks a message against the step's input model before the step receives it. Messages are
+ * shared between branches, so a step that changes the data emits a new message.
  *
  * [port] names the output the message leaves the step through. The runtime delivers a message with a port
  * only along the edges from that output (the plan edge's `fromPort`), and a message without a port along
@@ -117,31 +125,43 @@ data class Trigger(
  */
 class StepMessage private constructor(
   val kind: Kind,
-  val payload: ByteArray,
+  /** The value of a [Kind.JSON] message, or null for other kinds. */
+  val json: JsonElement?,
+  /** The data of a [Kind.BYTES] message, or null for other kinds. */
+  val bytes: ByteArray?,
   val contentType: String?,
   val port: String? = null,
 ) {
-  enum class Kind { SIGNAL, DATA }
+  enum class Kind { SIGNAL, JSON, BYTES }
+
+  /** Serializes the data for a consumer outside the channel, or returns null for a signal. */
+  fun encode(): ByteArray? = json?.toString()?.toByteArray() ?: bytes
 
   /** Returns this message, sent through the output [port]. */
-  fun toPort(port: String): StepMessage = StepMessage(kind, payload, contentType, port)
+  fun toPort(port: String): StepMessage = StepMessage(kind, json, bytes, contentType, port)
 
   /** Returns this message without a port. The runtime delivers messages to the next step without one. */
-  fun withoutPort(): StepMessage = if (port == null) this else StepMessage(kind, payload, contentType, null)
+  fun withoutPort(): StepMessage = if (port == null) this else StepMessage(kind, json, bytes, contentType, null)
 
   companion object {
     /** The outputs of conditional steps. */
     const val PORT_SUCCESS = "success"
     const val PORT_FAILURE = "failure"
 
-    private val SIGNAL = StepMessage(Kind.SIGNAL, ByteArray(0), null)
+    const val CONTENT_TYPE_JSON = "application/json"
+
+    private val SIGNAL = StepMessage(Kind.SIGNAL, null, null, null)
 
     fun signal(): StepMessage = SIGNAL
 
-    fun data(payload: ByteArray, contentType: String? = null): StepMessage = StepMessage(Kind.DATA, payload, contentType)
+    fun json(value: JsonElement, contentType: String? = CONTENT_TYPE_JSON): StepMessage =
+      StepMessage(Kind.JSON, value, null, contentType)
+
+    fun bytes(data: ByteArray, contentType: String? = null): StepMessage = StepMessage(Kind.BYTES, null, data, contentType)
   }
 
-  override fun toString(): String = "StepMessage(kind=$kind, contentType=$contentType, bytes=${payload.size}, port=$port)"
+  /** Payloads can hold sensitive data, so they are not printed. */
+  override fun toString(): String = "StepMessage(kind=$kind, contentType=$contentType, port=$port)"
 }
 
 /** The execution a step runs in. */

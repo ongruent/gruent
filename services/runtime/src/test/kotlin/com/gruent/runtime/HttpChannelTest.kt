@@ -91,7 +91,17 @@ class HttpChannelTest {
   }
 
   @Test
-  fun `a body that is not JSON takes the failure branch`() {
+  fun `a body that does not match the source's model fails the execution at the source`() {
+    assertEquals(500, request("""{"deviceId":"d1","temperatureC":"warm"}""").status)
     assertEquals(500, request("not json").status)
+    runBlocking { worker.stop(Duration.ofSeconds(5)) }
+    assertEquals(listOf(ExecutionStatus.FAILED, ExecutionStatus.FAILED), telemetry.executions.map { it.second })
+    assertEquals(
+      listOf(
+        "step n_src failed: input.temperatureC: expected number, got string",
+        "step n_src failed: input: expected object, got non-JSON data",
+      ),
+      telemetry.errors,
+    )
   }
 }

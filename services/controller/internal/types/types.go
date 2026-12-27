@@ -2,8 +2,8 @@
 //
 // The source step's declared model is the initial type. Every other step's output type is derived from
 // its input type through the step type's contract (see contract.go), so intermediate steps only need an
-// explicit model when their output cannot be inferred, as with transforms. Graph-level inference and
-// validation live here; FlatBuffer schema generation (package flatbuffers) only consumes the result.
+// explicit model when their output cannot be inferred, as with transforms. The plan carries the resolved
+// types, and the runtime validates every step's input against them.
 package types
 
 import (

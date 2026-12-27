@@ -63,7 +63,7 @@ type Edge struct {
 // Resolved holds the resolved types of a step.
 type Resolved struct {
 	StepID string `json:"stepId"`
-	// Input is nil for source steps.
+	// Input is the step's declared input model, or else the type it receives. It is nil for source steps.
 	Input  *Type `json:"input,omitempty"`
 	Output *Type `json:"output,omitempty"`
 	// Variables are the input values the step can reference.
@@ -127,6 +127,18 @@ func ResolveStep(step Step, input *Type) (*Type, []Diagnostic) {
 	return input, diagnostics
 }
 
+// InputType returns the type a step's input must have: its declared input model, or else the type it
+// receives from upstream. It is nil for source steps, and when neither is known.
+func InputType(step Step, upstream *Type) *Type {
+	if step.Category == "source" {
+		return nil
+	}
+	if model, ok := step.Models[InputModelField]; ok {
+		return &model
+	}
+	return upstream
+}
+
 // ResolveGraph resolves the types of every step, starting from the source, and validates that each edge
 // carries a type its target accepts.
 func ResolveGraph(steps []Step, edges []Edge) (map[string]Resolved, []Diagnostic) {
@@ -188,9 +200,9 @@ func ResolveGraph(steps []Step, edges []Edge) (map[string]Resolved, []Diagnostic
 		output, stepDiagnostics := ResolveStep(step, input)
 		diagnostics = append(diagnostics, stepDiagnostics...)
 		outputs[id] = output
-		result := Resolved{StepID: id, Input: input, Output: output, Variables: []Variable{}}
-		if input != nil {
-			result.Variables = Variables(*input)
+		result := Resolved{StepID: id, Input: InputType(step, input), Output: output, Variables: []Variable{}}
+		if result.Input != nil {
+			result.Variables = Variables(*result.Input)
 		}
 		resolved[id] = result
 

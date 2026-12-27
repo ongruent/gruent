@@ -3,9 +3,6 @@ package compiler
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -107,50 +104,56 @@ func TestIncompatibleEdge(t *testing.T) {
 	})), "incompatible_edge")
 }
 
-func TestPayloadSchema(t *testing.T) {
+func stepPayload(t *testing.T, result *Result, id string) plan.StepPayload {
+	t.Helper()
+	if result.Artifacts == nil {
+		t.Fatalf("the channel does not compile: %+v", result.Diagnostics)
+	}
+	for _, step := range result.Artifacts.Plan.Payloads.Steps {
+		if step.StepID == id {
+			return step
+		}
+	}
+	t.Fatalf("the plan has no payload for step %s", id)
+	return plan.StepPayload{}
+}
+
+func TestPlanCarriesTheModelOfEveryStep(t *testing.T) {
 	result := compile(t, channel(nil))
-	artifacts := result.Artifacts
-	payloads := artifacts.Plan.Payloads
-	if payloads.Encoding != plan.PayloadEncodingFlatBuffers || payloads.Schema.Version != artifacts.EncodedSchema.Version || payloads.Schema.Kind != plan.ArtifactPayloadSchema {
-		t.Fatalf("plan does not reference its payload schema: %+v", payloads)
+	source := stepPayload(t, result, "n_http")
+	if source.Input != nil || source.Output == nil || source.Output.ModelRef != "m1" {
+		t.Fatalf("source payload = %+v", source)
 	}
-	if !strings.HasSuffix(payloads.Schema.Key, ".fbs") {
-		t.Fatalf("schema key = %s", payloads.Schema.Key)
-	}
-
-	schema := string(artifacts.EncodedSchema.Data)
-	var filterInput string
-	for _, step := range payloads.Steps {
-		if step.StepID == "n_filter" {
-			filterInput = step.Input.Table
+	// Steps without a declared model get the calculated one.
+	for _, id := range []string{"n_filter", "n_email"} {
+		if input := stepPayload(t, result, id).Input; input == nil || input.TypeID != source.Output.TypeID || len(input.Type.Fields) == 0 {
+			t.Fatalf("input of %s = %+v, want the source's model", id, input)
 		}
 	}
-	if filterInput == "" || !strings.Contains(schema, "table "+filterInput+" {") {
-		t.Fatalf("filter input table %q is not in the schema:\n%s", filterInput, schema)
-	}
-	// The bundle relates each model to its payload table.
-	if model := artifacts.Bundle.Models[0]; model.Payload.Table != filterInput || model.Payload.ModelRef != "m1" {
-		t.Fatalf("model payload = %+v, want table %s", model.Payload, filterInput)
-	}
-	for _, want := range []string{"temperatureC:double;", "deviceId:string (required);"} {
-		if !strings.Contains(schema, want) {
-			t.Fatalf("schema does not contain %q:\n%s", want, schema)
-		}
+	if model := result.Artifacts.Bundle.Models[0]; model.Payload.TypeID != source.Output.TypeID || model.Payload.ModelRef != "m1" {
+		t.Fatalf("model payload = %+v", model.Payload)
 	}
 
-	// Validate the schema with flatc when it is installed.
-	flatc, err := exec.LookPath("flatc")
-	if err != nil {
-		t.Log("flatc is not installed; skipping schema compilation")
-		return
+	encoded := string(result.Artifacts.EncodedPlan.Data)
+	for _, removed := range []string{"flatbuffers", "payload_schema", "namespace", `"table"`} {
+		if strings.Contains(encoded, removed) {
+			t.Fatalf("the plan still references %s:\n%s", removed, encoded)
+		}
 	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "payloads.fbs")
-	if err := os.WriteFile(path, artifacts.EncodedSchema.Data, 0o600); err != nil {
-		t.Fatal(err)
+}
+
+func TestDeclaredInputModelTakesPrecedence(t *testing.T) {
+	result := compile(t, channel(func(config map[string]any) {
+		// m3's fields are optional, so the source's model is assignable to it.
+		metadata(config, 1)["dependencies"].(map[string]any)["models"] = []any{map[string]any{"modelId": "m3", "fieldName": types.InputModelField}}
+	}))
+	filter := stepPayload(t, result, "n_filter")
+	if filter.Input == nil || filter.Input.ModelRef != "m3" {
+		t.Fatalf("filter input = %+v, want its declared model", filter.Input)
 	}
-	if output, err := exec.Command(flatc, "--go", "-o", dir, path).CombinedOutput(); err != nil {
-		t.Fatalf("flatc rejected the schema: %v\n%s\n%s", err, output, schema)
+	// The step passes its input through unchanged, so the next step still receives the source's model.
+	if email := stepPayload(t, result, "n_email"); email.Input == nil || email.Input.ModelRef != "m1" {
+		t.Fatalf("email input = %+v, want the source's model", email.Input)
 	}
 }
 

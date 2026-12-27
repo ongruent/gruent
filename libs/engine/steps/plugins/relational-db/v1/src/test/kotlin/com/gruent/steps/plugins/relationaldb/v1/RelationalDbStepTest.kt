@@ -5,6 +5,7 @@ import com.gruent.steps.api.ExecutionLogger
 import com.gruent.steps.api.StepConfigurationException
 import com.gruent.steps.api.StepMessage
 import com.gruent.steps.api.StepSpec
+import kotlinx.serialization.json.Json
 import com.gruent.steps.api.Trigger
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -35,7 +36,7 @@ class RelationalDbStepTest {
     val step = RelationalDbStepFactory(mapOf("POSTGRES_SERVER" to { _ -> driver }))
       .create(StepSpec("db", "DB", "relational-db", 1, config, compiledJson = compiled, connections = mapOf("t6" to "{}"))) as RelationalDbStep
     var output: StepMessage? = null
-    val input = StepMessage.data("""{"device":{"id":"d1'); DROP TABLE r; --"},"c":21.5}""".toByteArray())
+    val input = StepMessage.json(Json.parseToJsonElement("""{"device":{"id":"d1'); DROP TABLE r; --"},"c":21.5}"""))
     step.process(input, context) { output = it }
     assertEquals("INSERT INTO r VALUES ($1, $2, $1)", executed.single().first)
     assertEquals(listOf("d1'); DROP TABLE r; --", "21.5".toBigDecimal()), executed.single().second)

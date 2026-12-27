@@ -55,5 +55,9 @@ class FieldPathTest {
     assertNull(Payloads.parseJson("hello".toByteArray()))
     assertEquals(JsonPrimitive(1), Payloads.parseJson("1".toByteArray()))
     assertNull(Payloads.parseJson(byteArrayOf(0xC3.toByte())))
+    assertNull(Payloads.parseJson("""{"a":[hello]}""".toByteArray()))
+    assertNull(Payloads.parseJson("""{"a":01}""".toByteArray()))
+    assertEquals("""{"a":[-1.5e3,true,null,"x"]}""", Payloads.parseJson("""{"a": [-1.5e3, true, null, "x"]}""".toByteArray()).toString())
+    assertNull(Payloads.parseJson("[".repeat(100_000).plus("]".repeat(100_000)).toByteArray()))
   }
 }

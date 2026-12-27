@@ -45,6 +45,8 @@ data class ExecutionResult(
  *   legacy engine's per-message "data processed" notifications.
  * - The source step named by the request turns the trigger into the first message. Other sources of the
  *   graph receive nothing and finish immediately.
+ * - Every message is checked against the step's input model in the plan before the step receives it (see
+ *   [PayloadValidation]). The source step checks the trigger's payload. A mismatch fails the step.
  * - A step that throws fails the execution and cancels its other steps. [timeoutMs] bounds the execution
  *   (policies.runtime.timeouts.maxInvocationMs; 0 means no limit).
  *
@@ -132,6 +134,19 @@ class Executor(
 
       launch {
         val stepRecorder = if (node.id == source.id) sourceRecorder else recorder.startStep(node.id, node.planStep.name, node.planStep.type)
+        val validated = Channel<StepMessage>()
+        launch {
+          for (message in input) {
+            val mismatch = PayloadValidation.check(message, node.inputType)
+            if (mismatch != null) {
+              // Fails the step when it reads this message, or when its remaining input is drained.
+              validated.close(InvalidPayloadException(mismatch))
+              return@launch
+            }
+            validated.send(message)
+          }
+          validated.close()
+        }
         val output = Channel<StepMessage>(bufferCapacity)
         val forwarder = launch {
           for (message in output) {
@@ -141,9 +156,9 @@ class Executor(
           }
         }
         try {
-          node.step.execute(input, output, context(node, stepRecorder.logger))
+          node.step.execute(validated, output, context(node, stepRecorder.logger))
           // A step may finish without reading all of its input. Drain it so upstream steps never block.
-          for (ignored in input) Unit
+          for (ignored in validated) Unit
           stepRecorder.end()
         } catch (e: Throwable) {
           stepRecorder.end(e.takeUnless { it is CancellationException })

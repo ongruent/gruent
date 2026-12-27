@@ -16,7 +16,6 @@ import (
 
 	"github.com/ongruent/gruent/libs/engine/steps"
 	"github.com/ongruent/gruent/services/controller/internal/artifacts"
-	"github.com/ongruent/gruent/services/controller/internal/flatbuffers"
 	"github.com/ongruent/gruent/services/controller/internal/plan"
 	"github.com/ongruent/gruent/services/controller/internal/types"
 )
@@ -93,7 +92,6 @@ type Artifacts struct {
 
 	EncodedPlan    plan.Encoded
 	EncodedBundle  plan.Encoded
-	EncodedSchema  plan.Encoded
 	EncodedRouting plan.Encoded
 }
 
@@ -102,7 +100,6 @@ type Artifacts struct {
 func (a *Artifacts) Refs() []EncodedArtifact {
 	metadata := a.Plan.Metadata
 	return []EncodedArtifact{
-		{Ref: artifacts.Ref(metadata, plan.ArtifactPayloadSchema, a.EncodedSchema), Data: a.EncodedSchema.Data},
 		{Ref: artifacts.Ref(metadata, plan.ArtifactDependencyBundle, a.EncodedBundle), Data: a.EncodedBundle.Data},
 		{Ref: artifacts.Ref(metadata, plan.ArtifactPlan, a.EncodedPlan), Data: a.EncodedPlan.Data},
 		{Ref: artifacts.Ref(metadata, plan.ArtifactRouting, a.EncodedRouting), Data: a.EncodedRouting.Data},
@@ -246,31 +243,16 @@ func (c *compilation) metadata() plan.Metadata {
 	return plan.Metadata{OrgID: c.input.OrgID, SpaceID: c.input.SpaceID, ChannelID: c.input.ChannelID, ChannelName: c.input.ChannelName}
 }
 
-// artifacts builds and encodes the payload schema, dependency bundle, plan and routing artifact, in that
-// order, since each references the previous ones by version.
+// artifacts builds and encodes the dependency bundle, plan and routing artifact, in that order, since each
+// references the previous one by version.
 func (c *compilation) artifacts(graph plan.Graph, bindings plan.Bindings, policies plan.Policies, resolved []types.Resolved, connections []plan.Connection) (*Artifacts, error) {
 	metadata := c.metadata()
 
-	// Every step payload and every model gets a root table in the payload schema.
-	var roots []types.Type
-	for _, step := range resolved {
-		for _, t := range []*types.Type{step.Input, step.Output} {
-			if t != nil {
-				roots = append(roots, *t)
-			}
-		}
-	}
-	modelIDs := sortedKeys(c.models)
-	for _, id := range modelIDs {
-		roots = append(roots, c.models[id].t)
-	}
-	schema := flatbuffers.Generate(roots)
-	encodedSchema := plan.Encoded{Data: []byte(schema.Source), Version: plan.Digest([]byte(schema.Source))}
 	payload := func(t *types.Type) *plan.Payload {
 		if t == nil {
 			return nil
 		}
-		return &plan.Payload{Table: schema.Roots[t.ID()], TypeID: t.ID(), ModelRef: t.ModelRef, Type: *t}
+		return &plan.Payload{TypeID: t.ID(), ModelRef: t.ModelRef, Type: *t}
 	}
 
 	bundle := plan.DependencyBundle{
@@ -282,7 +264,7 @@ func (c *compilation) artifacts(graph plan.Graph, bindings plan.Bindings, polici
 		Secrets:      []plan.Secret{},
 		Certificates: []plan.Certificate{},
 	}
-	for _, id := range modelIDs {
+	for _, id := range sortedKeys(c.models) {
 		model := c.models[id]
 		attributes, err := plan.Canonicalize(model.record.Attributes)
 		if err != nil {
@@ -313,14 +295,9 @@ func (c *compilation) artifacts(graph plan.Graph, bindings plan.Bindings, polici
 		PublishStrategy: plan.PublishStrategy{Mode: plan.PublishStrategyReplace},
 		Channel:         plan.Channel{Name: c.input.ChannelName, Graph: graph},
 		Bindings:        bindings,
-		Payloads: plan.Payloads{
-			Encoding:  plan.PayloadEncodingFlatBuffers,
-			Schema:    artifacts.Ref(metadata, plan.ArtifactPayloadSchema, encodedSchema),
-			Namespace: flatbuffers.Namespace,
-			Steps:     stepPayloads,
-		},
-		Dependencies: artifacts.Ref(metadata, plan.ArtifactDependencyBundle, encodedBundle),
-		Policies:     policies,
+		Payloads:        plan.Payloads{Steps: stepPayloads},
+		Dependencies:    artifacts.Ref(metadata, plan.ArtifactDependencyBundle, encodedBundle),
+		Policies:        policies,
 	}
 	encodedPlan, err := plan.Encode(p)
 	if err != nil {
@@ -347,7 +324,6 @@ func (c *compilation) artifacts(graph plan.Graph, bindings plan.Bindings, polici
 		Routing:        routing,
 		EncodedPlan:    encodedPlan,
 		EncodedBundle:  encodedBundle,
-		EncodedSchema:  encodedSchema,
 		EncodedRouting: encodedRouting,
 	}, nil
 }

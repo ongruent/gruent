@@ -11,7 +11,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
-/** Helpers for step payloads, which carry JSON when the step's input has a model. */
+/** Helpers to deserialize trigger payloads. Steps after the source receive the parsed value. */
 object Payloads {
   /** Decodes strict UTF-8, or returns null. */
   fun decodeUtf8(payload: ByteArray): String? = try {
@@ -24,21 +24,35 @@ object Payloads {
     null
   }
 
-  /** Parses a payload as a JSON value, or returns null if it is not JSON. */
+  /** Parses a payload as a JSON value, or returns null if it is not JSON or nested deeper than [MAX_DEPTH]. */
   fun parseJson(payload: ByteArray): JsonElement? {
     val text = decodeUtf8(payload) ?: return null
     if (text.isBlank()) return null
     return try {
-      Json.parseToJsonElement(text).takeUnless {
-        // The parser accepts bare words such as `hello`; the only unquoted JSON values are numbers,
-        // booleans and null.
-        it is JsonPrimitive && !it.isString && it.content !in setOf("true", "false", "null") && it.content.toBigDecimalOrNull() == null
-      }
+      Json.parseToJsonElement(text).takeIf { isStrictJson(it, MAX_DEPTH) }
     } catch (_: SerializationException) {
       null
     } catch (_: IllegalArgumentException) {
       null
+    } catch (_: StackOverflowError) {
+      null // the parser recurses into nested arrays
     }
+  }
+
+  /** Bound on nesting, so that steps can walk a parsed value recursively. */
+  const val MAX_DEPTH = 512
+
+  private val number = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
+
+  /**
+   * The parser accepts bare words such as `hello` anywhere in the document. The only unquoted JSON values
+   * are numbers, booleans and null.
+   */
+  private fun isStrictJson(element: JsonElement, depth: Int): Boolean = when (element) {
+    is JsonNull -> true
+    is JsonPrimitive -> element.isString || element.content == "true" || element.content == "false" || number.matches(element.content)
+    is JsonObject -> depth > 0 && element.values.all { isStrictJson(it, depth - 1) }
+    is JsonArray -> depth > 0 && element.all { isStrictJson(it, depth - 1) }
   }
 }
 
