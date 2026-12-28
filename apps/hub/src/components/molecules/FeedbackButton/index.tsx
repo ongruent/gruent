@@ -33,7 +33,7 @@ const FeedbackButton: FC<Props> = ({ hidden }) => {
             className="flex items-center"
           >
             Feedback & support
-            <MessageSquareIcon size="1.3333em" className="ml-2 text-gray-600 dark:text-gray-300" />
+            <MessageSquareIcon size="1.3333em" className="ml-2 text-muted-foreground" />
           </a>
         </div>
 

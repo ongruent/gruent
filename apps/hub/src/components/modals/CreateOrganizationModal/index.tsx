@@ -63,7 +63,7 @@ const CreateOrganizationModal: FC<Props> = () => {
     >
       <div className="mb-6">
         <h2>Create a new organization</h2>
-        <p className="text-gray-500">
+        <p className="text-muted-foreground">
           <small>Use an organization to collaborate with your team across spaces.</small>
         </p>
       </div>

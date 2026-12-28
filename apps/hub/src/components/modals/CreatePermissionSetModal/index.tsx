@@ -47,7 +47,7 @@ const CreatePermissionSetModal: FC<Props> = ({ orgId, spaceId }) => {
       onClose={handleFormClose}
     >
       <h2>Add a permission set</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Create a set of permissions to assign to your team members.</small>
       </p>
       <form

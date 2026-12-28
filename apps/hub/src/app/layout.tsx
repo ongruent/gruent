@@ -2,8 +2,16 @@ import { Toaster } from '@gruent/libs/frontend/components/core/sonner'
 import './styles.css'
 import SettingsLoader from '@gruent/hub/components/templates/SettingsLoader'
 import Providers from '@gruent/hub/contexts/Providers'
+import { Bricolage_Grotesque } from 'next/font/google'
 import { cookies } from 'next/headers'
 export const dynamic = 'force-dynamic'
+
+// Used for titles through `--font-title` (see the shared styles.css)
+const titleFont = Bricolage_Grotesque({
+  subsets: ['latin'],
+  axes: ['opsz'],
+  variable: '--font-bricolage',
+})
 
 // Applies the saved theme before the first paint, so dark mode doesn't flash light on load.
 const themeScript = `try{var t=JSON.parse(localStorage.getItem('settings')||'{}').theme;if(t==='dark'){document.documentElement.setAttribute('data-theme','dark');document.documentElement.style.colorScheme='dark'}}catch(e){}`
@@ -17,7 +25,7 @@ const RootLayout = async ({ children }: { children: React.ReactNode }) => {
   const accessToken = cookieStore.get('access_token')?.value
 
   return (
-    <html suppressHydrationWarning>
+    <html lang="en" className={titleFont.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

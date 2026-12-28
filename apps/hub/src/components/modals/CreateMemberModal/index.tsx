@@ -91,7 +91,7 @@ const CreateMemberModal: FC<Props> = ({ orgId }) => {
   return (
     <Modal id="addMember" title="Add a member" showAccept={false}>
       <h2>Add a member</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Invite people to collaborate on channels, data, devices, and more.</small>
       </p>
       <div className="relative">
@@ -111,12 +111,12 @@ const CreateMemberModal: FC<Props> = ({ orgId }) => {
         {emailInput.length > 3 && (
           <ul className="absolute top-11 bg-white dark:bg-gray-900 border border-gray-200 w-full rounded-b">
             {userList.length <= 0 && isSearchMembersLoading && (
-              <li className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-gray-600 hover:text-gray-800 hover:bg-gray-100 transition cursor-pointer">
+              <li className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-muted-foreground hover:text-foreground hover:bg-gray-100 transition cursor-pointer">
                 <LoaderCircleIcon size="1em" className="animate-spin" />
               </li>
             )}
             {userList.length <= 0 && !isSearchMembersLoading && !isInputValidEmail && (
-              <li className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-gray-600 hover:text-gray-800 hover:bg-gray-100 transition cursor-pointer">
+              <li className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-muted-foreground hover:text-foreground hover:bg-gray-100 transition cursor-pointer">
                 <p className="mb-0">No users were found.</p>
                 <small>Enter a full email address to invite a new user.</small>
               </li>
@@ -127,7 +127,7 @@ const CreateMemberModal: FC<Props> = ({ orgId }) => {
                 return (
                   <li
                     key={id}
-                    className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-gray-600 hover:text-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                    className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-muted-foreground hover:text-foreground hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
                     onClick={async () => {
                       const { error } = await handleAddMember(orgId, id)
                       if (error) {
@@ -157,7 +157,7 @@ const CreateMemberModal: FC<Props> = ({ orgId }) => {
               !isMemberInvitePending &&
               !isMemberInviteSuccess && (
                 <li
-                  className="py-3 px-5 flex items-center text-gray-600 hover:text-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
+                  className="py-3 px-5 flex items-center text-muted-foreground hover:text-foreground hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
                   onClick={() => handleSendInvitation(emailInput)}
                 >
                   <MailPlusIcon size="1em" className="mr-1 dark:text-gray-300" />
@@ -165,12 +165,12 @@ const CreateMemberModal: FC<Props> = ({ orgId }) => {
                 </li>
               )}
             {isMemberInvitePending && !isMemberInviteSuccess && (
-              <li className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-gray-600 hover:text-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer">
+              <li className="py-3 px-5 border-b border-gray-200 dark:border-gray-700 text-muted-foreground hover:text-foreground hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer">
                 <LoaderCircleIcon size="1em" className="animate-spin" />
               </li>
             )}
             {isMemberInviteSuccess && (
-              <li className="py-3 px-5 flex items-center border-b border-gray-200 dark:border-gray-700 text-gray-600 hover:text-gray-800 hover:bg-gray-100 dark:hover:bg-gray-800 transition">
+              <li className="py-3 px-5 flex items-center border-b border-gray-200 dark:border-gray-700 text-muted-foreground hover:text-foreground hover:bg-gray-100 dark:hover:bg-gray-800 transition">
                 <MailCheckIcon size="1em" className="mr-1 dark:text-gray-300" />
                 <p>Invite sent!</p>
               </li>

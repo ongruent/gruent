@@ -43,7 +43,7 @@ const CreateApiKeyModal: FC<Props> = ({ orgId, spaceId, permissionSets }) => {
       onClose={handleFormClose}
     >
       <h2>Add an API key</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>
           Create an {spaceId ? 'space' : 'organization'} API key to programatically edit your{' '}
           {spaceId ? 'space' : 'organization'}.

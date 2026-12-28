@@ -75,7 +75,7 @@ const EditSecretModal: FC<Props> = ({ spaceId, name: secretName, showModal, onCl
       acceptText="Update"
     >
       <h2>Edit secret</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Change a secret&apos;s name.</small>
       </p>
       <div className="relative">

@@ -19,10 +19,10 @@ const AuthLayout = async ({ children }) => {
       <header className="flex h-12 shrink-0 items-center px-3">
         <Link
           href="/signin"
-          className="flex items-center gap-2 rounded-md px-1.5 py-1 text-sm font-semibold tracking-wide transition hover:bg-sidebar-accent"
+          className="flex items-center gap-2 rounded-md px-1.5 py-1 transition hover:bg-sidebar-accent"
         >
           <Image src="/img/logos/app-icon-primary.png" alt="" width={20} height={20} />
-          Gruent
+          <span className="font-title text-base font-extrabold tracking-tight">Gruent</span>
         </Link>
       </header>
       <main className="flex grow items-center justify-center px-4 pt-6 pb-16">

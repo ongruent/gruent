@@ -77,7 +77,7 @@ const BetaSignupModal: FC<Props> = ({}) => {
         )}
         {data?.message && (
           <p>
-            <small className="text-gray-500">{data.message}</small>
+            <small className="text-muted-foreground">{data.message}</small>
           </p>
         )}
       </form>

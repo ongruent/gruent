@@ -42,13 +42,13 @@ const SearchBar: FC<Props> = ({
 
   return (
     <div className="relative">
-      <SearchIcon size="1em" className="absolute left-1 top-1/2 -translate-y-1/2 text-gray-500" />
+      <SearchIcon size="1em" className="absolute left-1 top-1/2 -translate-y-1/2 text-muted-foreground" />
       {search && (
         <Button
           variant="ghost"
           size="icon-xs"
           aria-label="Clear search"
-          className="absolute right-1 top-1/2 -translate-y-1/2 text-gray-500"
+          className="absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground"
           onClick={() => setSearch('')}
         >
           <XIcon />

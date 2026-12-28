@@ -60,7 +60,7 @@ const DeleteConnectionModal: FC<Props> = ({ orgId, spaceId, connectionId }) => {
       acceptText="Delete"
     >
       <h2>Delete a connection</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Delete a connection from your space.</small>
       </p>
       <div className="mb-2">

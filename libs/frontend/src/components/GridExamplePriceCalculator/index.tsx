@@ -143,7 +143,7 @@ const ChannelsCostCalculator: FC<Props> = ({
 
       <div className="mt-2">
         <p className="font-semibold">Estimated cost: ${cost}/mo + sales tax</p>
-        <p className="text-xs text-gray-500">Pricing subject to change throughout beta.</p>
+        <p className="text-xs text-muted-foreground">Pricing subject to change throughout beta.</p>
       </div>
     </div>
   )

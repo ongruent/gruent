@@ -264,7 +264,7 @@ const ChannelExecutionsTable: FC<Props> = ({
           description="No executions found for this channel"
         >
           <SettingsIcon size="3em" />
-          <p className="text-gray-500 px-4">No executions found for this channel... yet!</p>
+          <p className="text-muted-foreground px-4">No executions found for this channel... yet!</p>
         </ListTablePlaceholder>
       )}
     </>
