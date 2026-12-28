@@ -11,6 +11,8 @@ export type PostSummary = {
   category: string
   cover?: { src: string; alt: string }
   readingMinutes: number
+  /** Not listed anywhere, and only opens in development */
+  isDraft?: boolean
 }
 
 export type Post = PostSummary & { blocks: ContentBlock[] }
