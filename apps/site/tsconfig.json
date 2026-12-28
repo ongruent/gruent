@@ -32,7 +32,7 @@
     "../../apps/site/dist/.next/types/**/*.ts",
     "next-env.d.ts",
     ".next/types/**/*.ts"
-, "../../libs/frontend/src/components/NotionBlockRenderer/index.tsx"  ],
+  ],
   "exclude": [
     "node_modules",
     "jest.config.ts",

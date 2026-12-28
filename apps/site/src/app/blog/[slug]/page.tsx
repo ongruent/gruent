@@ -1,326 +1,128 @@
-import notion from '@gruent/site/lib/notion'
-import NotionBlockRenderer from '@gruent/libs/frontend/components/NotionBlockRenderer'
-import type { Metadata, ResolvingMetadata } from 'next'
-import Link from 'next/link'
-import {
-  BlockObjectResponse,
-  PageObjectResponse,
-  UserObjectResponse,
-} from '@notionhq/client/build/src/api-endpoints'
-import dayjs from 'dayjs'
-import {
-  calculateBlogPostSlug,
-  slugToNotionQuery,
-} from '@gruent/libs/frontend/util/calculateBlogPostSlug'
-import styles from './page.module.css'
-import { notFound } from 'next/navigation'
-import TableOfContents from './TableOfContents'
 import { Button } from '@gruent/libs/frontend/components/core/button'
-import OpenModalButton from '@gruent/libs/frontend/components/OpenModalButton'
-import { GitForkIcon, TagIcon } from 'lucide-react'
+import { ChevronDownIcon } from 'lucide-react'
+import { Metadata } from 'next'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import ContentBlocks from '../../../components/ContentBlocks'
+import OnThisPage from '../../../components/OnThisPage'
+import PostDetails from '../../../components/PostDetails'
+import { blogSource } from '../../../lib/blog'
+import { getHeadings } from '../../../lib/content/blocks'
 
-import Image from 'next/image'
-import redis from '@gruent/site/lib/upstash'
+type PostPageProps = { params: Promise<{ slug: string }> }
 
-type MetadataCache = {
-  pageId: string
-  title?: string
-  description?: string
-  coverImageUrl?: string
-  publishedTime?: string
-  authorImageUrl?: string
-  authorName?: string
-}
+export const generateStaticParams = async () =>
+  (await blogSource.getPosts()).map(({ slug }) => ({ slug }))
 
-const CacheTime = 60 * 60 * 24 // 1 day
+export const generateMetadata = async ({ params }: PostPageProps): Promise<Metadata> => {
+  const { slug } = await params
+  const post = await blogSource.getPost(slug)
+  if (!post) return {}
 
-const buildMetadataCache = async (slug: string) => {
-  // Check if the metadata cache already exists - return it if it does
-  const exists = await redis.exists(`metadata-${slug}`)
-  if (exists) {
-    const metadataCache = (await redis.get(`metadata-${slug}`)) as MetadataCache
-    return metadataCache
-  }
-
-  // First get pages that might match by doing a contains filter on the title
-  const slugQuery = slugToNotionQuery(slug)
-
-  const response = await notion.dataSources.query({
-    data_source_id: process.env.NOTION_BLOG_DATABASE_ID!,
-    filter: {
-      property: 'Title',
-      title: {
-        contains: slugQuery,
-      },
+  // Link previews can't show SVG covers
+  const hasPreviewCover = post.cover && !post.cover.src.endsWith('.svg')
+  return {
+    title: `${post.title} | Gruent Blog`,
+    description: post.summary,
+    openGraph: {
+      type: 'article',
+      url: `https://gruent.io/blog/${slug}`,
+      title: post.title,
+      description: post.summary,
+      publishedTime: post.publishedAt,
+      images: [
+        new URL(
+          hasPreviewCover && post.cover ? post.cover.src : '/img/logos/app-icon-primary.png',
+          'https://gruent.io',
+        ),
+      ],
     },
-  })
-
-  // Get pages that might match by doing a contains filter on the title
-  const page = response.results.find((page: PageObjectResponse) => {
-    const title = page.properties.Title
-    if (title.type === 'title') {
-      const pageSlug = calculateBlogPostSlug(title.title[0].plain_text)
-      return pageSlug === slug
-    }
-    return false
-  }) as PageObjectResponse
-
-  if (!page) {
-    throw new Error(`Page with slug ${slug} not found`)
-  }
-
-  // Calculate the metadata cache
-  const title = (() => {
-    if (page.properties.Title.type === 'title') return page.properties.Title.title[0].plain_text
-    return undefined
-  })()
-
-  const description = (() => {
-    if (page.properties.Overview.type === 'rich_text')
-      return page.properties.Overview.rich_text[0].plain_text
-    return undefined
-  })()
-
-  const coverImageUrl = (() => {
-    if (page.cover && page.cover.type === 'external') return page.cover.external.url
-    if (page.cover && page.cover.type === 'file') return page.cover.file.url
-    return undefined
-  })()
-
-  const authorImageUrl = (() => {
-    return page.properties.Author.type === 'people' &&
-      (page.properties.Author.people[0] as UserObjectResponse).type === 'person' &&
-      (page.properties.Author.people[0] as UserObjectResponse).avatar_url
-      ? ((page.properties.Author.people[0] as UserObjectResponse).avatar_url ??
-          '/img/logos/app-icon-primary.png')
-      : '/img/logos/app-icon-primary.png'
-  })()
-
-  const authorName = (() => {
-    return page.properties.Author.type === 'people' &&
-      (page.properties.Author.people[0] as UserObjectResponse).name
-      ? ((page.properties.Author.people[0] as UserObjectResponse).name ?? 'Gruent')
-      : 'Gruent'
-  })()
-
-  const metadataCache: MetadataCache = {
-    pageId: page.id,
-    title,
-    description,
-    coverImageUrl,
-    publishedTime: dayjs(
-      page.properties['Publish Date'].type === 'date'
-        ? page.properties['Publish Date'].date?.start
-        : null,
-    ).toISOString(),
-    authorImageUrl,
-    authorName,
-  }
-
-  // Cache the metadata for 1 hour
-  await redis.set(`metadata-${slug}`, metadataCache, {
-    ex: CacheTime,
-  })
-
-  return metadataCache
-}
-
-export async function generateMetadata({ params }, _parent: ResolvingMetadata): Promise<Metadata> {
-  const { slug } = await params
-
-  try {
-    const metadataCache = await buildMetadataCache(slug)
-    return {
-      title: metadataCache.title,
-      description: metadataCache.description,
-      openGraph: {
-        type: 'article',
-        url: `https://gruent.io/blog/${slug}`,
-        title: metadataCache.title,
-        description: metadataCache.description,
-        images: metadataCache.coverImageUrl ? [metadataCache.coverImageUrl] : [],
-        publishedTime: metadataCache.publishedTime,
-      },
-    }
-  } catch (err) {
-    throw new Error(err)
   }
 }
 
-const BlogPostPage = async ({ params }) => {
+const PostPage = async ({ params }: PostPageProps) => {
   const { slug } = await params
+  const post = await blogSource.getPost(slug)
+  if (!post) notFound()
 
-  const metadataCache = await (async () => {
-    const cache = await redis.get(`metadata-${slug}`)
-    if (cache) return cache as MetadataCache
-
-    try {
-      const newCache = await buildMetadataCache(slug)
-      return newCache
-    } catch (_err) {
-      return null
-    }
-  })()
-
-  if (!metadataCache) notFound()
-
-  const fetchBlocksPage = async (blockId: string, cursor?: string) => {
-    const { results, next_cursor } = await notion.blocks.children.list({
-      block_id: blockId,
-      start_cursor: cursor,
-      page_size: 100,
-    })
-    return { results: results as BlockObjectResponse[], next_cursor }
-  }
-
-  const fetchBlockWithChildren = async (block: BlockObjectResponse) => {
-    if (!block.has_children) return block
-
-    const children = await fetchAllBlocks(block.id)
-    return { ...block, children }
-  }
-
-  const fetchAllBlocks = async (blockId: string): Promise<BlockObjectResponse[]> => {
-    // Get cached blocks if they exist
-    if (await redis.exists(`blocks-${slug}`))
-      return (await redis.get(`blocks-${slug}`)) as BlockObjectResponse[]
-
-    // Fetch all blocks and children if they don't exist in cache
-    const accumulator = async (
-      acc: BlockObjectResponse[],
-      cursor?: string,
-    ): Promise<BlockObjectResponse[]> => {
-      const { results, next_cursor } = await fetchBlocksPage(blockId, cursor)
-
-      const blocksWithChildren = await Promise.all(results.map(fetchBlockWithChildren))
-
-      const newAcc = [...acc, ...blocksWithChildren]
-      return next_cursor ? accumulator(newAcc, next_cursor) : newAcc
-    }
-
-    return accumulator([])
-  }
-
-  const blocks = await fetchAllBlocks(metadataCache.pageId)
-  await redis.set(`blocks-${slug}`, blocks, {
-    ex: CacheTime,
-  })
-
-  // Create nested table of contents
-  const tableOfContents = blocks
-    .filter((block) => block.type === 'heading_2' || block.type === 'heading_3')
-    .reduce(
-      (toc, block) => {
-        const headingText = block[block.type].rich_text[0].text.content
-
-        if (block.type === 'heading_2') {
-          toc[headingText] = {
-            type: 'heading_2',
-            subheadings: {},
-          }
-        } else if (block.type === 'heading_3') {
-          // Find the last h2 heading
-          const lastH2 = Object.keys(toc).pop()
-          if (lastH2) {
-            toc[lastH2].subheadings[headingText] = {
-              type: 'heading_3',
-            }
-          }
-        }
-        return toc
-      },
-      {} as {
-        [key: string]: {
-          type: 'heading_2'
-          subheadings: {
-            [key: string]: {
-              type: 'heading_3'
-            }
-          }
-        }
-      },
-    )
+  const headings = getHeadings(post.blocks)
 
   return (
-    <>
-      <div className="grid grid-cols-12 lg:max-w-4xl mx-auto min-h-screen">
-        <TableOfContents
-          tableOfContents={tableOfContents}
-          className="hidden md:block md:sticky top-5 mt-10"
-        />
-        <div className="col-span-12 md:col-span-8 lg:col-span-9">
-          <nav className="mx-auto mb-4 text-sm">
-            <Link className="text-gray-600 transition underline hover:text-green-700" href="/blog">
-              Blog
-            </Link>{' '}
-            / {metadataCache.title}
-          </nav>
-          <article id={styles.article} className="mx-auto">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={metadataCache.coverImageUrl ?? ''}
-              alt="article thumbnail"
-              className="w-full mb-4 shadow-lg rounded"
-            />
-            <h1>{metadataCache.title}</h1>
-            <div className="flex items-center">
-              <div className="rounded-full overflow-hidden">
-                <Image
-                  src={metadataCache.authorImageUrl ?? ''}
-                  alt="author's thumbnail"
-                  height={45}
-                  width={45}
-                />
-              </div>
-              <div className="ml-2 flex flex-col">
-                <p className="text-gray-700">{metadataCache.authorName}</p>
-                <p>
-                  <span className="text-gray-600">
-                    {dayjs(metadataCache.publishedTime).format('MMM DD, YYYY')}
-                  </span>
-                </p>
-              </div>
-            </div>
-            <TableOfContents tableOfContents={tableOfContents} className="md:hidden mt-4" />
-            <div className={styles.content}>
-              <NotionBlockRenderer blocks={blocks} />
-            </div>
-          </article>
-        </div>
-      </div>
-      <hr className="mt-8 mb-16 max-w-4xl mx-auto" />
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-10 max-w-4xl mx-auto">
-        <div>
-          <h2 className="text-2xl">Connect in minutes</h2>
-          <p className="mt-4 mb-6 text-gray-500">
-            Create an account and start connecting for free until you&apos;re ready to commit.
+    <main className="mx-auto max-w-6xl px-5 pt-16 sm:px-8">
+      <article className="pt-10 sm:pt-16">
+        <Link
+          href="/blog"
+          className="text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          All posts
+        </Link>
+        <h1 className="mt-6 max-w-4xl text-4xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
+          {post.title}
+        </h1>
+        <p className="mt-5 max-w-2xl text-lg text-pretty text-muted-foreground sm:text-xl">
+          {post.summary}
+        </p>
+        <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <p className="flex items-center gap-2.5 text-sm font-medium text-foreground">
+            {post.author.imageUrl && (
+              <img src={post.author.imageUrl} alt="" className="size-8 rounded-full object-cover" />
+            )}
+            By {post.author.name}
           </p>
-          <div className="flex">
-            <OpenModalButton modalId="betaSignup">Start Now</OpenModalButton>
-            <Button asChild className="ml-4" variant="outline">
-              <Link href="/pricing">See Pricing</Link>
-            </Button>
-          </div>
+          <PostDetails post={post} />
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-          <div>
-            <GitForkIcon size="2em" className="text-green-500 rotate-180" />
-            <h3 className="font-bold text-gray-700 mt-3 mb-1">Connect anything</h3>
-            <p className="text-gray-500">
-              Connect devices and services using any protocol with our platform.
-            </p>
+
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,42rem)_14rem] lg:justify-between lg:gap-12">
+          <div className="pt-8 pb-20 sm:pb-28 lg:pt-10">
+            {post.cover && (
+              <img
+                src={post.cover.src}
+                alt={post.cover.alt}
+                className="mb-8 w-full rounded-xl border"
+              />
+            )}
+            {headings.length > 1 && (
+              <details className="group mb-8 rounded-lg border bg-card lg:hidden">
+                <summary className="flex h-10 cursor-pointer list-none items-center justify-between px-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+                  On this page
+                  <ChevronDownIcon className="size-4 transition-transform group-open:rotate-180" />
+                </summary>
+                <ul className="flex flex-col border-t p-3 text-sm">
+                  {headings.map(({ id, text, level }) => (
+                    <li key={id} className={level === 3 ? 'pl-4' : undefined}>
+                      <a href={`#${id}`} className="block py-1.5 text-gray-700">
+                        {text}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <div className="text-lg">
+              <ContentBlocks blocks={post.blocks} />
+            </div>
+            <aside className="mt-16 rounded-xl border bg-card p-6 sm:p-8">
+              <h2 className="text-2xl font-bold tracking-tight">Put your data to work</h2>
+              <p className="mt-2 mb-6 text-pretty text-muted-foreground">
+                Gruent connects your databases, APIs and devices without a new backend to maintain.
+                Your first channel takes two steps.
+              </p>
+              <Button size="lg" asChild>
+                <Link href="/docs/your-first-channel">Build your first channel</Link>
+              </Button>
+            </aside>
           </div>
-          <div>
-            <TagIcon size="2em" className="text-green-500" />
-            <h3 className="font-bold text-gray-700 mt-3 mb-1">Pay for usage</h3>
-            <p className="text-gray-500">
-              Stop spending more for team-based subscriptions. Pay only for what you use.
-            </p>
-          </div>
+          <aside className="hidden lg:block">
+            {headings.length > 1 && (
+              <div className="sticky top-0 max-h-screen overflow-y-auto py-12 [scrollbar-width:none]">
+                <OnThisPage headings={headings} />
+              </div>
+            )}
+          </aside>
         </div>
-      </div>
-    </>
+      </article>
+    </main>
   )
 }
 
-export default BlogPostPage
+export default PostPage

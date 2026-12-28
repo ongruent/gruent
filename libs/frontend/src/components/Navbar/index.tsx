@@ -1,76 +1,65 @@
 'use client'
 
-import { FC } from 'react'
-import Container from '../Container'
+import { openModal } from '@gruent/libs/frontend/hooks/useModal'
+import { APP_URL, GITHUB_URL } from '@gruent/libs/frontend/util/siteLinks'
+import { MenuIcon } from 'lucide-react'
 import Image from 'next/image'
 import Link from 'next/link'
+import { FC } from 'react'
 import { Button } from '../core/button'
-import { MenuIcon } from 'lucide-react'
-import { openModal } from '@gruent/libs/frontend/hooks/useModal'
 
 const Navbar: FC = () => {
   return (
-    <div className="py-4 absolute top-0 left-0 w-full z-30 bg-white border-b border-gray-100">
-      <Container>
-        <div className="flex items-center">
-          <Link href="/">
-            <Image
-              src="/img/logos/wordmark-secondary.png"
-              alt="Gruent logo"
-              width={100}
-              height={100}
-            />
-          </Link>
-          <nav className="hidden md:flex justify-between items-center w-full">
-            <ul className="ml-8 flex gap-8 text-sm">
-              <li>
-                <Link href="/">Home</Link>
-              </li>
-              <li>
-                <Link href="/blog">Blog</Link>
-              </li>
-              <li>
-                <Link href="/docs">Docs</Link>
-              </li>
-              <li>
-                <Link href="/pricing">Pricing</Link>
-              </li>
-              {/* <li>
-                <Link href="/products">Products</Link>
-              </li>
-              <li>
-                <Link href="/developers">Developers</Link>
-              </li>
-              <li>
-                <Link href="/resources">Resources</Link>
-              </li>
-              <li>
-                <Link href="/roadmap">Roadmap</Link>
-              </li> */}
-            </ul>
-            <ul className="flex gap-4">
-              {/* <li>
-                <Button variant="link" asChild>
-                  <Link href="https://app.gruent.io/sign-in">Sign In</Link>
-                </Button>
-              </li>
-              */}
-              <li className="font-bold">
-                <Button onClick={() => openModal('betaSignup')}>Get Started</Button>
-              </li>
-            </ul>
-          </nav>
-          <div className="grow md:hidden" />
-          <Button
-            size="icon"
-            aria-label="Open navigation menu"
-            className="md:hidden rounded-full bg-brand-secondary text-white hover:bg-brand-secondary-hover"
-            onClick={() => openModal('mobileNav')}
-          >
-            <MenuIcon />
-          </Button>
-        </div>
-      </Container>
+    <div className="absolute top-0 left-0 z-30 w-full border-b bg-background">
+      <div className="mx-auto flex h-16 max-w-6xl items-center px-5 sm:px-8">
+        <Link href="/" className="shrink-0">
+          <Image
+            src="/img/logos/fullmark.png"
+            alt="Gruent"
+            width={134}
+            height={32}
+            className="h-8 w-auto"
+            unoptimized
+          />
+        </Link>
+        <nav aria-label="Main" className="ml-10 hidden grow items-center justify-between md:flex">
+          <ul className="flex gap-7 text-sm text-muted-foreground">
+            <li>
+              <Link href="/docs" className="transition-colors hover:text-foreground">
+                Docs
+              </Link>
+            </li>
+            <li>
+              <Link href="/pricing" className="transition-colors hover:text-foreground">
+                Pricing
+              </Link>
+            </li>
+            <li>
+              <Link href="/blog" className="transition-colors hover:text-foreground">
+                Blog
+              </Link>
+            </li>
+          </ul>
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" asChild>
+              <a href={GITHUB_URL}>GitHub</a>
+            </Button>
+            <Button asChild>
+              <a href={APP_URL}>Create an account</a>
+            </Button>
+          </div>
+        </nav>
+        <div className="grow md:hidden" />
+        <Button
+          size="icon"
+          variant="outline"
+          aria-label="Open navigation menu"
+          className="md:hidden"
+          onClick={() => openModal('mobileNav')}
+        >
+          <MenuIcon />
+        </Button>
+      </div>
     </div>
   )
 }

@@ -1,398 +1,335 @@
-import Container from '@gruent/libs/frontend/components/Container'
 import { Button } from '@gruent/libs/frontend/components/core/button'
 import OpenModalButton from '@gruent/libs/frontend/components/OpenModalButton'
-import Link from 'next/link'
-
-import styles from './page.module.css'
-import {
-  ChartLineIcon,
-  ChartNoAxesColumnIncreasingIcon,
-  ChartPieIcon,
-  CircleAlertIcon,
-  LayoutGridIcon,
-  Minimize2Icon,
-  PlugIcon,
-  ServerIcon,
-  SquareCodeIcon,
-  SquareDashedMousePointerIcon,
-  TagIcon,
-} from 'lucide-react'
+import { APP_URL, DISCORD_URL, GITHUB_URL } from '@gruent/libs/frontend/util/siteLinks'
 import { Metadata } from 'next'
-import RotatingVideoPlayer from '../components/RotatingVideoPlayer'
-import Image from 'next/image'
+import AiExamples from '../components/AiExamples'
+import ExampleChannel from '../components/ExampleChannel'
+import { ChannelPanel, ConnectionPanel, ModelPanel } from '../components/ProductPanels'
+import RunsCalculator from '../components/RunsCalculator'
+import RunTimeline from '../components/RunTimeline'
+import { Section, SectionHeading } from '../components/Section'
 
-// // do not cache this page
-// export const revalidate = 1 * 60 // seconds
+const title = 'Gruent | Connect two systems without building a third'
+const description =
+  'Gruent is an open-core platform for building backend software visually. Security, scaling and monitoring are built in, and you pay for resources instead of runs.'
 
 export const metadata: Metadata = {
-  title: 'Make your next IoT project faster and easier | Gruent',
-  description:
-    'Integrating devices and services just got a lot easier. Drag-and-drop connections to automate tasks and scale within minutes. Try Gruent during our beta launch.',
+  title,
+  description,
   openGraph: {
     type: 'website',
-    url: `https://gruent.io`,
-    title: 'Make your next IoT project faster and easier | Gruent',
-    description:
-      'Integrating devices and services just got a lot easier. Drag-and-drop connections to automate tasks and scale within minutes. Try Gruent during our beta launch.',
+    url: 'https://gruent.io',
+    title,
+    description,
     images: ['https://gruent.io/img/logos/app-icon-primary.png'],
   },
 }
 
+/** What people usually have to learn and set up, and what a channel does without it. */
+const DEFAULTS = [
+  {
+    name: 'Security',
+    usual: 'Normally you’d set up a secret store, safe queries and log filtering.',
+    gruent:
+      'Passwords stay in a vault. Values reach your database as parameters, never as SQL. Fields you mark as sensitive are redacted from logs.',
+  },
+  {
+    name: 'Scalability',
+    usual: 'Normally you’d work out limits and what to do with the overflow.',
+    gruent:
+      'Choose how many runs can happen at once. When a spike goes past that, extra requests are told to try again later, so the channel stays up.',
+  },
+  {
+    name: 'Performance',
+    usual: 'Normally you’d keep servers warm and write your own load tests.',
+    gruent:
+      'Each channel has its own worker, already running when work arrives. Load testing is built in, so you can check before you ship.',
+  },
+  {
+    name: 'Availability',
+    usual: 'Normally you’d write restart rules and time your deploys.',
+    gruent:
+      'A worker that crashes is started again. When you publish a new version, runs already in progress get to finish.',
+  },
+  {
+    name: 'Monitoring',
+    usual: 'Normally you’d collect logs and add tracing to your code.',
+    gruent: 'Every run has its own trace and logs. Open one to see which step failed and why.',
+  },
+]
+
+const GOOD_FITS = [
+  'APIs that check, reshape and store data',
+  'Keeping two or more systems in sync',
+  'Reacting to events, messages and sensors',
+  'Jobs that run on a schedule',
+]
+
+const POOR_FITS = [
+  'Game engines and graphics',
+  'Drivers and other low-level code',
+  'Your product’s own interface',
+]
+
+/** The input schedules a channel test can run, as rate over time. */
+const TEST_SCHEDULES = [
+  { name: 'Constant', d: 'M0 48 V12 H96 V48' },
+  { name: 'Linear', d: 'M0 48 L96 8' },
+  { name: 'Slow start', d: 'M0 48 Q48 48 96 8' },
+  { name: 'Fast start', d: 'M0 48 Q48 8 96 8' },
+]
+
 const HomePage = () => {
   return (
-    <>
-      <header id={styles.header} className={styles.dotGrid}>
-        <Container className="pt-32">
-          <h1 className="text-5xl sm:text-6xl lg:text-8xl max-w-2xl">
-            <span className="mr-4">Connect</span>
-            <div className={styles.scrollingWordsBox}>
-              <ul>
-                <li>anything</li>
-                <li>devices</li>
-                <li>databases</li>
-                <li>APIs</li>
-                <li>webhooks</li>
-                <li>MQTT</li>
-                <li>Postgres</li>
-                <li>InfluxDB</li>
-              </ul>
-            </div>{' '}
-            within minutes.
+    <main className="pt-16">
+      <section className="pt-16 pb-20 sm:pt-24 sm:pb-28">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <h1 className="max-w-4xl text-[2.625rem] leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-7xl">
+            Connect two systems without building a third
           </h1>
-          <p className="text-lg mt-4 max-w-md">
-            Ideas with hardware devices and software services just got easier. Drag-and-drop
-            connections within minutes and scale to thousands of calls per second.
+          <p className="mt-6 max-w-2xl text-lg text-pretty text-muted-foreground sm:text-xl">
+            Gruent is an open-core platform for building backend software visually. Draw the
+            steps, write code where you need it, and get security, scaling and monitoring without
+            setting them up.
           </p>
-          <div className="flex gap-4 mt-4">
-            <OpenModalButton modalId="betaSignup">Start Now</OpenModalButton>
-            {/* <Button asChild variant="outline"><Link href="/products">Learn More</Link></Button> */}
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button size="lg" asChild>
+              <a href={APP_URL}>Create an account</a>
+            </Button>
+            <Button size="lg" variant="outline" asChild>
+              <a href={GITHUB_URL}>View the code on GitHub</a>
+            </Button>
           </div>
-        </Container>
-      </header>
-      <main>
-        <section className="grid grid-cols-8 w-full bg-white">
-          <div className="grow h-3 bg-green-100" />
-          <div className="grow h-3 bg-green-200" />
-          <div className="grow h-3 bg-green-300" />
-          <div className="grow h-3 bg-green-400" />
-          <div className="grow h-3 bg-green-500" />
-          <div className="grow h-3 bg-green-600" />
-          <div className="grow h-3 bg-green-700" />
-          <div className="grow h-3 bg-green-800" />
-        </section>
-        <section className="pt-24 pb-0 text-gray-100 bg-brand-secondary">
-          <Container>
-            <div className="max-w-3xl mx-auto">
-              <div>
-                <h2 className="text-5xl lg:text-6xl my-8 text-brand-primary text-center">
-                  Integrate any hardware, software, or protocol
-                </h2>
-                <p className="text-2xl text-white text-center">
-                  With a growing step library, we support your preferred services, databases,
-                  message queues, and protocols. Bring your own devices and services, or use ours to
-                  build ideas quicker than ever before.
-                </p>
-              </div>
-            </div>
-          </Container>
-          <div className="mt-16 rounded mx-auto w-11/12 md:w-10/12" style={{ maxWidth: 1200 }}>
-            <RotatingVideoPlayer
-              videos={[
-                { src: '/videos/channel_management.mp4', hash: '#workflows-video' },
-                { src: '/videos/connection_management.mp4', hash: '#connections-video' },
-                { src: '/videos/model_management.mp4', hash: '#models-video' },
-                { src: '/videos/secret_management.mp4', hash: '#secrets-video' },
-              ]}
-            />
+          <p className="mt-4 text-sm text-muted-foreground">
+            Gruent is pre-alpha. We’re building it in the open, and some of what’s on this page is
+            still in progress.
+          </p>
+          <div className="mt-14">
+            <ExampleChannel />
           </div>
-        </section>
-        <section className="py-8">
-          <Container>
-            <div className="grid grid-cols-4 text-xs md:text-base gap-4 sm:gap-8 w-fit mx-auto border border-gray-200 rounded-full py-4 px-6 sm:px-12 text-center">
-              <a href="#workflows-video" className="transition text-gray-700 hover:text-gray-800">
-                Workflows
-              </a>
-              <a href="#connections-video" className="transition text-gray-700 hover:text-gray-800">
-                Connections
-              </a>
-              <a href="#models-video" className="transition text-gray-700 hover:text-gray-800">
-                Models
-              </a>
-              <a href="#secrets-video" className="transition text-gray-700 hover:text-gray-800">
-                Secrets
-              </a>
+        </div>
+      </section>
+
+      <Section className="border-t bg-sidebar">
+        <SectionHeading>Connecting with clarity</SectionHeading>
+        <div className="mt-12 grid gap-12 md:grid-cols-3 md:gap-8">
+          <div className="flex flex-col">
+            <div className="md:h-60">
+              <ConnectionPanel />
             </div>
-          </Container>
-        </section>
-        <section className="bg-gray-50 pt-12 pb-36">
-          <Container>
-            <div className="grid lg:grid-cols-2">
-              <div>
-                <h2 className="text-5xl font-bold my-8">
-                  Made by developers, designed for everyone
-                </h2>
-                <p className="text-lg">
-                  Whether you&apos;ve been writing code for years or you have no desire to learn,
-                  our platform is made to be accessible to anyone with an idea in mind. We believe
-                  everyone should be able to build integrations faster than ever before.
-                </p>
-              </div>
+            <h3 className="mt-6 text-2xl font-bold">Connections</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              A connection is a system you work with, such as a database, API, message queue, or a physical device.
+              Set it up once and use it in any channel.
+            </p>
+          </div>
+          <div className="flex flex-col">
+            <div className="md:h-60">
+              <ModelPanel />
             </div>
-            <div className="mt-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              <div>
-                <LayoutGridIcon size="2em" className="text-green-500" />
-                <h3 className="font-bold text-gray-700 mt-3 mb-1">Developer friendly</h3>
-                <p className="text-gray-500">
-                  Bringing custom hardware and software is easy. Libraries and SDKs will soon be
-                  available for C/C++, Go, Node.js, and Python.
-                </p>
-              </div>
-              <div>
-                <PlugIcon size="2em" className="text-green-500" />
-                <h3 className="font-bold text-gray-700 mt-3 mb-1">
-                  Plug-and-play solutions (coming soon)
-                </h3>
-                <p className="text-gray-500">
-                  Hardware takes a lot of time to get right. We provide out-of-the-box devices and
-                  modules to make connecting faster.
-                </p>
-              </div>
-              <div>
-                <SquareDashedMousePointerIcon size="2em" className="text-green-500" />
-                <h3 className="font-bold text-gray-700 mt-3 mb-1">No-code</h3>
-                <p className="text-gray-500">
-                  Deploy production ready integrations without writing a single line of code. Build
-                  and scale with the same performance as a custom solution.
-                </p>
-              </div>
-              <div>
-                <SquareCodeIcon size="2em" className="text-green-500" />
-                <h3 className="font-bold text-gray-700 mt-3 mb-1">
-                  Customize with code (coming soon)
-                </h3>
-                <p className="text-gray-500">
-                  Write code inline or upload WASM modules for full control over how your
-                  integrations work. We&apos;ll take care of deployment and scaling.
-                </p>
-              </div>
+            <h3 className="mt-6 text-2xl font-bold">Models</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              A model describes your data: its fields, their types and which ones are sensitive.
+              Gruent uses it to catch mistakes before you publish.
+            </p>
+          </div>
+          <div className="flex flex-col">
+            <div className="md:h-60">
+              <ChannelPanel />
             </div>
-          </Container>
-        </section>
-        <hr className="my-0 border border-green-200" />
-        <section className="pt-32 pb-48 bg-gray-50">
-          <Container>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-              <div>
-                <h2 className="text-2xl">Get started in minutes</h2>
-                <p className="mt-4 mb-6 text-gray-500">
-                  Create an account and start testing and prototyping for free until you&apos;re
-                  ready to commit.
-                </p>
-                <div className="flex">
-                  <OpenModalButton modalId="betaSignup">Start Now</OpenModalButton>
-                  <Button asChild className="ml-4" variant="outline">
-                    <Link href="/pricing">See Pricing</Link>
-                  </Button>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-                <div>
-                  <TagIcon size="2em" className="text-green-500" />
-                  <h3 className="font-bold text-gray-700 mt-3 mb-1">Pay for usage</h3>
-                  <p className="text-gray-500">
-                    Stop spending more for team-based subscriptions. Pay only for what you use.
-                  </p>
-                </div>
-                <div>
-                  <Minimize2Icon size="2em" className="text-green-500" />
-                  <h3 className="font-bold text-gray-700 mt-3 mb-1">
-                    Scale down to zero (coming soon)
-                  </h3>
-                  <p className="text-gray-500">
-                    Only need to run a few times a month? We&apos;ll scale it down to keep costs at
-                    zero.
-                  </p>
-                </div>
-              </div>
+            <h3 className="mt-6 text-2xl font-bold">Channels</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              A channel is what happens to the data. Select a trigger and set up steps to check,
+              modify, and use the inputs like a program would. Publish it and it’s live.
+            </p>
+          </div>
+        </div>
+      </Section>
+
+      <Section className="border-t">
+        <SectionHeading>The hard parts of a backend, already done</SectionHeading>
+        <p className="mt-5 max-w-2xl text-lg text-pretty text-muted-foreground">
+          Running software in production usually takes years of specialist knowledge. In Gruent,
+          these are the defaults for every channel.
+        </p>
+        <dl className="mt-12 border-t">
+          {DEFAULTS.map(({ name, usual, gruent }) => (
+            <div
+              key={name}
+              className="grid gap-x-8 gap-y-2 border-b py-7 md:grid-cols-[2fr_5fr] lg:gap-x-16"
+            >
+              <dt className="font-title text-2xl font-bold">{name}</dt>
+              <dd>
+                <p className="text-lg text-pretty text-foreground">{gruent}</p>
+                <p className="mt-2 text-muted-foreground">{usual}</p>
+              </dd>
             </div>
-          </Container>
-        </section>
-        {/* <div className="overflow-hidden max-w-screen h-32 skew-y-2 bg-gray-100 -mt-8 -mb-16" /> */}
-        <section className="pt-24 pb-32 text-gray-100 bg-brand-secondary">
-          <Container>
-            <div className="max-w-3xl mx-auto">
-              <div>
-                <h2 className="text-5xl lg:text-6xl my-8 text-brand-primary text-center">
-                  Performance at scale
-                </h2>
-                <p className="text-2xl text-white text-center">
-                  We use languages, frameworks, and deployment strategies that are proven to scale.
-                  Get the same performance with our platform as you would with a custom solution.
-                </p>
-                <div className="mt-10">
-                  <div className="flex flex-row justify-between">
-                    <div
-                      className="flex items-center justify-center h-20 w-20 rounded-full bg-green-900"
-                      style={{ border: '3px solid rgb(0, 172, 215)' }}
-                    >
-                      <Image src="/img/icons/go.png" alt="Go" width={45} height={45} />
-                    </div>
-                    <div
-                      className="flex items-center justify-center h-20 w-20 rounded-full bg-green-900"
-                      style={{ border: '3px solid rgb(50,109,230)' }}
-                    >
-                      <Image
-                        src="/img/icons/kubernetes.png"
-                        alt="Kubernetes"
-                        width={45}
-                        height={45}
-                      />
-                    </div>
-                    <div
-                      className="flex items-center justify-center h-20 w-20 rounded-full bg-green-900"
-                      style={{ border: '3px solid rgb(75,95,171)' }}
-                    >
-                      <Image
-                        src="/img/icons/opentelemetry.png"
-                        alt="OpenTelemetry"
-                        width={45}
-                        height={45}
-                      />
-                    </div>
-                  </div>
+          ))}
+        </dl>
+      </Section>
+
+      <section className="bg-primary py-20 text-primary-foreground sm:py-28">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            Pay for resources, not runs
+          </h2>
+          <p className="mt-5 max-w-2xl text-lg text-pretty text-gray-300">
+            Workflow tools often charge by how much your automations run. With Gruent, you choose
+            how much memory a channel gets and how many runs it can handle at once. How often it
+            runs is up to you.
+          </p>
+          <div className="mt-12">
+            <RunsCalculator />
+          </div>
+          <p className="mt-6 max-w-2xl text-sm text-pretty text-gray-300">
+            Bigger data or slower steps may need more memory or more runs at once. Cloud prices
+            aren’t set yet. If you host Gruent yourself, you only pay for your own servers.
+          </p>
+        </div>
+      </section>
+
+      <Section className="bg-sidebar">
+        <SectionHeading>Built for speed, not just background jobs</SectionHeading>
+        <p className="mt-5 max-w-2xl text-lg text-pretty text-muted-foreground">
+          Gruent is designed to sit in the middle of live systems. Run it on your own network, close
+          to your machines and databases, and it can take part in realtime work too.
+        </p>
+        <div className="mt-12 grid gap-6 lg:grid-cols-2">
+          <div className="rounded-xl border bg-card p-6 sm:p-8">
+            <h3 className="text-xl font-bold">Runs don’t wait in line</h3>
+            <p className="mt-2 mb-8 text-pretty text-muted-foreground">
+              A channel handles many runs at the same time, and branches within a run work side by
+              side. One slow step doesn’t hold up everything else.
+            </p>
+            <RunTimeline />
+          </div>
+          <div className="rounded-xl border bg-card p-6 sm:p-8">
+            <h3 className="text-xl font-bold">Test at the rate you expect</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              Send a channel generated traffic and choose how it builds. The report shows what was
+              accepted, what was rejected and how long it took.
+            </p>
+            <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-7">
+              {TEST_SCHEDULES.map(({ name, d }) => (
+                <figure key={name}>
                   <svg
-                    version="1.1"
-                    xmlns="http://www.w3.org/2000/svg"
-                    viewBox="-5 5 555 175"
-                    className="mx-auto px-8"
-                    style={{
-                      fillRule: 'evenodd',
-                      clipRule: 'evenodd',
-                      strokeLinejoin: 'round',
-                      strokeMiterlimit: '1.5',
-                    }}
+                    aria-hidden
+                    viewBox="-2 0 100 50"
+                    className="w-full border-b border-gray-300"
+                    fill="none"
                   >
-                    <g transform="matrix(1,0,0,1,-677.002,-666.378)">
-                      <g transform="matrix(1,0,0,2.23643,-0.577143,-730.142)">
-                        <path
-                          d="M949.55,624.889L949.55,705.374"
-                          style={{ fill: 'none', stroke: 'rgb(50,109,230)', strokeWidth: '3px' }}
-                        />
-                      </g>
-                      <g transform="matrix(3.02202,0,0,2.23643,-1895.92,-730.142)">
-                        <path
-                          d="M1031.4,624.889C1031.4,624.889 1029.34,644.434 1020.18,652.247C998.183,670.997 972.136,670.728 959.833,680.906C948.436,690.333 949.55,705.374 949.55,705.374"
-                          style={{ fill: 'none', stroke: 'rgb(75,95,171)', strokeWidth: '1px' }}
-                        />
-                      </g>
-                      <g transform="matrix(-3.02202,0,0,2.23643,3794.93,-730.142)">
-                        <path
-                          d="M1031.4,624.889C1031.4,624.889 1029.34,644.434 1020.18,652.247C998.183,670.997 972.136,670.728 959.833,680.906C948.436,690.333 949.55,705.374 949.55,705.374"
-                          style={{ fill: 'none', stroke: 'rgb(0,172,215)', strokeWidth: '1px' }}
-                        />
-                      </g>
-                    </g>
+                    <path d={d} strokeWidth="2" className="stroke-foreground" />
                   </svg>
-                  <div className="rounded-xl px-8 py-4 bg-white w-fit mx-auto">
-                    <Image
-                      src="/img/logos/wordmark-secondary.png"
-                      alt="Gruent"
-                      width={150}
-                      height={150}
-                    />
-                  </div>
-                </div>
-              </div>
+                  <figcaption className="mt-2 text-sm text-muted-foreground">{name}</figcaption>
+                </figure>
+              ))}
             </div>
-            <div className={styles.performanceGrid}>
-              <div className={`${styles.performanceSection}`}>
-                <h3>Production Scale</h3>
-                <p>
-                  Have thousands of connections, channels, and requests per second? Gruent is
-                  designed for your high-throughput projects.
-                </p>
-                <div className={styles.throughputGrid}>
-                  {Array.from({ length: 96 }).map((_, i) => (
-                    <div
-                      key={i}
-                      className={styles.throughputDot}
-                      style={{ '--delay': ((i % 24) * 96) / 24 } as React.CSSProperties}
-                    />
-                  ))}
-                </div>
-              </div>
-              <div className={`${styles.performanceSection}`}>
-                <h3>Realtime Capable</h3>
-                <p>
-                  Steps and channels can execute in milliseconds¹, even with thousands of requests
-                  per second.
-                </p>
-                <div className="relative">
-                  <div className={styles.realtimeGraphic} />
-                  <div className={styles.realtimeGraphicAnimatedLine} />
-                  <span className="absolute text-gray-300 text-sm left-0 top-3">Trigger</span>
-                  <span className="absolute text-gray-300 text-sm right-0 top-3">10ms</span>
-                  <span className="absolute text-gray-300 text-sm right-0 top-8 md:top-10 text-xs">
-                    ¹Actual execution time depends on channel setup and input data
-                  </span>
-                </div>
-              </div>
-              <div className={`${styles.performanceSection} ${styles.performanceSectionWithLine}`}>
-                <h3>Complete Control</h3>
-                <p>
-                  Hosting your own infrastructure? Use our container-based deployment strategies for
-                  total control.
-                </p>
-                <div className="relative flex flex-row flex-wrap justify-between">
-                  <div className="mt-4 w-20 h-20 bg-white rounded flex items-center justify-center">
-                    <Image
-                      src="/img/icons/kubernetes.png"
-                      alt="Kubernetes"
-                      width={45}
-                      height={45}
-                    />
-                  </div>
-                  <div className="mt-4 w-20 h-20 bg-gray-200 rounded flex items-center justify-center">
-                    <ServerIcon size="2em" className="text-green-700" />
-                  </div>
-                  <div className="mt-4 w-20 h-20 bg-gray-200 rounded flex items-center justify-center">
-                    <ServerIcon size="2em" className="text-green-700" />
-                  </div>
-                  <div className="mt-4 w-20 h-20 bg-gray-200 rounded flex items-center justify-center hidden sm:flex">
-                    <ServerIcon size="2em" className="text-green-700" />
-                  </div>
-                  <div className="mt-4 w-20 h-20 bg-gray-200 rounded flex items-center justify-center hidden md:flex">
-                    <ServerIcon size="2em" className="text-green-700" />
-                  </div>
-                </div>
-              </div>
-              <div className={`${styles.performanceSection}`}>
-                <h3>System Observability</h3>
-                <p>
-                  Our platform comes packaged with observability tools to monitor organizations,
-                  channels, and spaces.
-                </p>
-                <div className="grid grid-cols-6 gap-2 justify-between p-2 h-20 w-full mt-4 rounded">
-                  <div className="transition-all col-span-2 duration-300 bg-blue-500 w-full flex items-center justify-center rounded">
-                    <ChartNoAxesColumnIncreasingIcon size="2em" className="text-white" />
-                  </div>
-                  <div className="transition-all col-span-2 sm:col-span-3 duration-300 bg-blue-600 w-full flex items-center justify-center rounded">
-                    <ChartLineIcon size="2em" className="text-white" />
-                  </div>
-                  <div className="relative -translate-y-2 col-span-2 sm:col-span-1 transition-all duration-300 bg-orange-700 w-full flex items-center justify-center rounded">
-                    <CircleAlertIcon
-                      size="1.3333em"
-                      className="absolute -right-2 -top-2 text-white bg-orange-900 rounded-full p-1 shadow"
-                    />
-                    <ChartPieIcon size="2em" className="text-white" />
-                  </div>
-                </div>
-              </div>
+          </div>
+        </div>
+      </Section>
+
+      <Section className="border-t">
+        <SectionHeading>Say what you need, then edit what you get</SectionHeading>
+        <p className="mt-5 mb-12 max-w-2xl text-lg text-pretty text-muted-foreground">
+          We’re building AI into every part of Gruent. It writes ordinary channels, models and
+          steps, so you can open them, change them and see how they work.
+        </p>
+        <AiExamples />
+      </Section>
+
+      <Section className="border-t bg-sidebar">
+        <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+          <div>
+            <SectionHeading>Some ideas don’t need to become a whole product</SectionHeading>
+            <p className="mt-5 text-lg text-pretty text-muted-foreground">
+              Integrations often become their own product with a dedicated team. Gruent exists to offload that burden so your team can focus on your mission instead of supporting software.
+            </p>
+          </div>
+          <div className="grid gap-10 sm:grid-cols-2">
+            <div>
+              <h3 className="text-xl font-bold">Build it with Gruent</h3>
+              <ul className="mt-4 flex flex-col gap-3">
+                {GOOD_FITS.map((fit) => (
+                  <li key={fit}>{fit}</li>
+                ))}
+              </ul>
             </div>
-          </Container>
-        </section>
-      </main>
-    </>
+            <div>
+              <h3 className="text-xl font-bold">Write it yourself</h3>
+              <ul className="mt-4 flex flex-col gap-3 text-muted-foreground">
+                {POOR_FITS.map((fit) => (
+                  <li key={fit}>{fit}</li>
+                ))}
+              </ul>
+              <p className="mt-4 text-pretty">Then use Gruent to connect it to everything else.</p>
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      <Section className="border-t">
+        <SectionHeading>Run it wherever it makes sense</SectionHeading>
+        <div className="mt-12 grid gap-6 md:grid-cols-2">
+          <div className="flex flex-col rounded-xl border p-6 sm:p-8">
+            <h3 className="text-2xl font-bold tracking-tight">Our cloud</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              The quickest way to get something running, and the right choice for most projects.
+            </p>
+            <ul className="mt-6 mb-8 flex flex-col gap-3">
+              <li>Nothing to install or maintain</li>
+              <li>Designed for high availability, with SLAs planned</li>
+              <li>Managed databases and message queues planned as add-ons</li>
+            </ul>
+            <Button size="lg" className="mt-auto w-fit" asChild>
+              <a href={APP_URL}>Create an account</a>
+            </Button>
+          </div>
+          <div className="flex flex-col rounded-xl border p-6 sm:p-8">
+            <h3 className="text-2xl font-bold tracking-tight">Your servers</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              The same platform on your own Kubernetes cluster, for when you need full control.
+            </p>
+            <ul className="mt-6 mb-8 flex flex-col gap-3">
+              <li>Your data stays on your network</li>
+              <li>Works with systems that aren’t on the internet</li>
+              <li>Local network speed between your systems</li>
+            </ul>
+            <Button size="lg" variant="outline" className="mt-auto w-fit" asChild>
+              <a href={GITHUB_URL}>View the code on GitHub</a>
+            </Button>
+          </div>
+        </div>
+        <p className="mt-8 max-w-2xl text-pretty text-muted-foreground">
+          <span className="font-medium text-foreground">Next, your devices.</span> We’re planning an
+          embedded version of the runtime, so a channel can run on the hardware itself.
+        </p>
+      </Section>
+
+      <section className="bg-primary py-20 text-primary-foreground sm:py-28">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            What would you connect first?
+          </h2>
+          <p className="mt-5 max-w-xl text-lg text-pretty text-gray-300">
+            Tell us on Discord and help shape what we build. Or leave your email, and we’ll let you
+            know when Gruent is ready to try.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button size="lg" variant="secondary" asChild>
+              <a href={DISCORD_URL}>Join the Discord</a>
+            </Button>
+            <OpenModalButton
+              modalId="betaSignup"
+              size="lg"
+              variant="outline"
+              className="border-gray-600 bg-transparent hover:bg-gray-800 hover:text-white"
+            >
+              Get launch updates
+            </OpenModalButton>
+          </div>
+        </div>
+      </section>
+    </main>
   )
 }
 
