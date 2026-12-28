@@ -1,10 +1,14 @@
 import {
+  ChannelConfig,
   ChannelEdge,
   ChannelNote,
   ChannelRuntime,
 } from '@gruent/libs/legacy/engine/channels/channels'
 import { ChannelNode } from '@gruent/libs/legacy/engine/nodes/v1'
 import { create } from 'zustand'
+
+/** The part of the editor that is saved with the channel. */
+type Draft = Pick<State, 'steps' | 'edges' | 'notes' | 'runtime'>
 
 type State = {
   steps: Map<string, ChannelNode>
@@ -20,10 +24,20 @@ type State = {
     stepErrors: Record<string, string[]> | null
   } | null
   status?: 'PUBLISHED' | 'UNPUBLISHED' | 'INITIALIZING'
+  /** The saved version shown read-only on the canvas, or null while editing the draft. */
+  viewedVersion: number | null
+  /** The draft, including unsaved changes, set aside while a saved version is shown. */
+  draft: Draft | null
 }
 
 type Action = {
   reset: () => void
+  /** Shows a saved version instead of the draft. */
+  viewVersion: (version: number, config: ChannelConfig) => void
+  /** Returns to the draft that was open before a version was shown. */
+  exitVersion: () => void
+  /** Makes the shown version the draft. */
+  adoptVersion: () => void
   upsertStep: (stepId: string, step: ChannelNode) => void
   moveStep: (stepId: string, coordinates: { x: number; y: number }) => void
   setStepConfig: (stepId: string, config: Record<string, unknown>) => void
@@ -59,11 +73,37 @@ const initialState: State = {
     size: 'small',
   },
   validationErrors: null,
+  viewedVersion: null,
+  draft: null,
 }
+
+const noSelection = { currentStep: null, currentEdge: null, currentNote: null }
+
+const byId = <T extends { id: string }>(items?: T[] | null) =>
+  new Map((items ?? []).map((item) => [item.id, item]))
 
 const useChannelEditorStore = create<State & Action>((set, get) => ({
   ...initialState,
   reset: () => set(initialState),
+  viewVersion: (version, config) => {
+    const { draft, steps, edges, notes, runtime } = get()
+    set({
+      ...noSelection,
+      steps: byId(config.nodes),
+      edges: byId(config.edges),
+      notes: byId(config.notes),
+      runtime: config.runtime ?? initialState.runtime,
+      validationErrors: null,
+      viewedVersion: version,
+      draft: draft ?? { steps, edges, notes, runtime },
+    })
+  },
+  exitVersion: () => {
+    const { draft } = get()
+    if (!draft) return
+    set({ ...noSelection, ...draft, validationErrors: null, viewedVersion: null, draft: null })
+  },
+  adoptVersion: () => set({ viewedVersion: null, draft: null }),
   upsertStep: (stepId, step) => {
     const steps = get().steps
     const updatedSteps = new Map(steps)

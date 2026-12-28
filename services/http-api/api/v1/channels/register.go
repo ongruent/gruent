@@ -16,6 +16,7 @@ import (
 	channelsUnpublish "github.com/ongruent/gruent/services/http-api/api/v1/channels/unpublish"
 	channelsUpdateConfig "github.com/ongruent/gruent/services/http-api/api/v1/channels/updateConfig"
 	channelsValidate "github.com/ongruent/gruent/services/http-api/api/v1/channels/validate"
+	channelVersions "github.com/ongruent/gruent/services/http-api/api/v1/channels/versions"
 )
 
 func Register(app fiber.Router) {
@@ -41,4 +42,5 @@ func Register(app fiber.Router) {
 	channelsById.Get("/status", channelsStatus.Handler)
 	channelsById.Post("/compile", channelsCompile.Handler)
 	channelsTestRuns.Register(channelsById)
+	channelVersions.Register(channelsById)
 }

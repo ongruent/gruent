@@ -28,6 +28,23 @@ export const withStaticRuntimeSettings = (runtime?: ChannelRuntime | null): Chan
     : STATIC_RUNTIME_MAX_CONCURRENT_EXECUTIONS,
 })
 
+/** Builds the configuration that is saved for a channel from the editor's state. */
+export const toChannelConfig = (
+  id: string,
+  name: string,
+  runtime: ChannelRuntime,
+  steps: Map<string, ChannelNode>,
+  edges: Map<string, ChannelEdge>,
+  notes: Map<string, ChannelNote>,
+): ChannelConfig => ({
+  id,
+  name,
+  runtime: withStaticRuntimeSettings(runtime),
+  nodes: Array.from(steps.values()),
+  edges: Array.from(edges.values()),
+  notes: Array.from(notes.values()),
+})
+
 const useChannelConfig = (
   id: string,
   name: string,
@@ -36,22 +53,10 @@ const useChannelConfig = (
   edges: Map<string, ChannelEdge>,
   notes: Map<string, ChannelNote>,
 ) => {
-  const channelConfig = useMemo<ChannelConfig>(() => {
-    const stepsArray = Array.from(steps.values())
-    const edgesArray = Array.from(edges.values())
-    const notesArray = Array.from(notes.values())
-
-    return {
-      id,
-      name,
-      runtime: withStaticRuntimeSettings(runtime),
-      nodes: stepsArray,
-      edges: edgesArray,
-      notes: notesArray,
-    }
-  }, [id, name, runtime, steps, edges, notes])
-
-  return channelConfig
+  return useMemo<ChannelConfig>(
+    () => toChannelConfig(id, name, runtime, steps, edges, notes),
+    [id, name, runtime, steps, edges, notes],
+  )
 }
 
 export default useChannelConfig

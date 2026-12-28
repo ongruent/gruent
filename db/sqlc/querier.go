@@ -13,6 +13,7 @@ type Querier interface {
 	ApplyTag(ctx context.Context, arg ApplyTagParams) (AppAppliedTag, error)
 	ChannelArtifactExists(ctx context.Context, channelID string, kind string, version string) (bool, error)
 	CountAppliedTagsByTag(ctx context.Context, tagID string) (int64, error)
+	CountChannelVersions(ctx context.Context, channelID string) (int64, error)
 	CountChannelsFiltered(ctx context.Context, spaceID string, column2 string, column3 []string) (int64, error)
 	CountConnectionsFiltered(ctx context.Context, spaceID string, connectionCategory *string, search *string, tagFilter []string) (int64, error)
 	CountModelsFiltered(ctx context.Context, spaceID string, column2 string, column3 []string) (int64, error)
@@ -29,6 +30,8 @@ type Querier interface {
 	CreateAuthToken(ctx context.Context, userID string, token string, type_ AppAuthTokenType, expiresAt time.Time) (AppAuthToken, error)
 	CreateCertificate(ctx context.Context, iD string, name string, policy []byte, spaceID string) (AppCertificate, error)
 	CreateChannel(ctx context.Context, arg CreateChannelParams) (AppChannel, error)
+	// The caller must hold the lock from LockChannel, or have created the channel in the same transaction.
+	CreateChannelVersion(ctx context.Context, arg CreateChannelVersionParams) (AppChannelVersion, error)
 	CreateConnection(ctx context.Context, arg CreateConnectionParams) (AppConnection, error)
 	CreateModel(ctx context.Context, arg CreateModelParams) (AppModel, error)
 	CreateOrganization(ctx context.Context, iD string, name string, createdBy string, updatedBy string) (AppOrganization, error)
@@ -74,8 +77,10 @@ type Querier interface {
 	GetCertificateInSpace(ctx context.Context, iD string, spaceID string) (AppCertificate, error)
 	GetChannel(ctx context.Context, id string) (AppChannel, error)
 	GetChannelDeployment(ctx context.Context, channelID string) (AppChannelDeployment, error)
+	GetChannelVersion(ctx context.Context, channelID string, version int32) (GetChannelVersionRow, error)
 	GetConnection(ctx context.Context, id string) (AppConnection, error)
 	GetDefaultOrganizationPermissionSet(ctx context.Context, organizationID string) (AppPermission, error)
+	GetLatestChannelVersion(ctx context.Context, channelID string) (AppChannelVersion, error)
 	GetModel(ctx context.Context, id string) (AppModel, error)
 	GetOrganization(ctx context.Context, id string) (AppOrganization, error)
 	GetOrganizationMember(ctx context.Context, organizationID string, userID string) (AppOrganizationMember, error)
@@ -94,6 +99,7 @@ type Querier interface {
 	ListAppliedTagsByConnection(ctx context.Context, connectionID *string) ([]ListAppliedTagsByConnectionRow, error)
 	ListAppliedTagsByModel(ctx context.Context, modelID *string) ([]ListAppliedTagsByModelRow, error)
 	ListAppliedTagsByTag(ctx context.Context, tagID string) ([]AppAppliedTag, error)
+	ListChannelVersions(ctx context.Context, channelID string, limit int32, offset int32) ([]ListChannelVersionsRow, error)
 	ListChannels(ctx context.Context, spaceID string) ([]AppChannel, error)
 	ListChannelsFiltered(ctx context.Context, spaceID string, column2 string, column3 []string, limit int32, offset int32) ([]AppChannel, error)
 	ListConnections(ctx context.Context, spaceID string) ([]AppConnection, error)
@@ -117,6 +123,9 @@ type Querier interface {
 	ListTags(ctx context.Context, spaceID string) ([]AppTag, error)
 	ListUserOrganizationMembers(ctx context.Context, userID string) ([]ListUserOrganizationMembersRow, error)
 	ListUsers(ctx context.Context) ([]AppUser, error)
+	// Serializes writers that number the channel's versions. Use inside a transaction.
+	LockChannel(ctx context.Context, id string) (AppChannel, error)
+	MarkChannelVersionPublished(ctx context.Context, channelID string, version int32) error
 	PublishChannel(ctx context.Context, iD string, publishedBy *string) (AppChannel, error)
 	// Keeps the last prepared version and its artifacts as the desired version.
 	RecordChannelDeploymentFailed(ctx context.Context, channelID string, spaceID string, preparationErrorStage *string, preparationError *string) (AppChannelDeployment, error)

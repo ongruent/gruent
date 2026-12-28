@@ -5,13 +5,16 @@ import { BreadcrumbSeparator } from '@gruent/hub/components/layouts/AppShell/Top
 import UserMenu from '@gruent/hub/components/layouts/AppShell/UserMenu'
 import ChannelEditor from '@gruent/hub/components/organisms/ChannelEditor'
 import ChannelOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/ChannelOptionsPane'
+import ChannelVersions from '@gruent/hub/components/organisms/ChannelEditor/ChannelVersions'
+import { channelVersionsKey } from '@gruent/hub/components/organisms/ChannelEditor/ChannelVersions/useChannelVersion'
+import VersionBanner from '@gruent/hub/components/organisms/ChannelEditor/ChannelVersions/VersionBanner'
 import ExecutionHistory from '@gruent/hub/components/organisms/ChannelEditor/ExecutionHistory'
-import TestRunReports from '@gruent/hub/components/organisms/TestRunReports'
 import InspectorSection from '@gruent/hub/components/organisms/ChannelEditor/InspectorSection'
 import NoteOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/NoteOptionsPane'
 import StepLibraryPane from '@gruent/hub/components/organisms/ChannelEditor/StepLibraryPane'
 import StepOptionsPane from '@gruent/hub/components/organisms/ChannelEditor/StepOptionsPane'
 import TestRun from '@gruent/hub/components/organisms/ChannelEditor/TestRun'
+import TestRunReports from '@gruent/hub/components/organisms/TestRunReports'
 import useAuth from '@gruent/hub/hooks/useAuth'
 import gruentClient from '@gruent/hub/lib/gruent'
 import useChannelEditorStore from '@gruent/hub/stores/channelEditorStore'
@@ -31,7 +34,7 @@ import { addToast } from '@gruent/libs/frontend/hooks/useToast'
 import copyToClipboard from '@gruent/libs/frontend/util/copyToClipboard'
 import type { ChannelConfig } from '@gruent/libs/legacy/engine/channels/index'
 import { Organization, Space } from '@prisma/client'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -40,7 +43,6 @@ import {
   EllipsisVerticalIcon,
   FileSearchIcon,
   FlaskConicalIcon,
-  HistoryIcon,
   LoaderCircleIcon,
   MousePointerClickIcon,
   PlusIcon,
@@ -75,6 +77,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
   space,
 }) => {
   const router = useRouter()
+  const queryClient = useQueryClient()
 
   // shortcut hint shown in the actions menu (display only, matches the old ContextMenu)
   const modifierKeySymbol = useMemo(() => {
@@ -114,6 +117,8 @@ const ChannelByIdEditClientPage: FC<Props> = ({
   const setCurrentNote = useChannelEditorStore((state) => state.setCurrentNote)
   const setValidationErrors = useChannelEditorStore((state) => state.setValidationErrors)
 
+  const viewingVersion = useChannelEditorStore((state) => state.viewedVersion !== null)
+
   const channelConfig = useChannelConfig(channelId, channelName, runtime, steps, edges, notes)
 
   const {
@@ -148,6 +153,8 @@ const ChannelByIdEditClientPage: FC<Props> = ({
   // Update steps and edges whenever the database is queried
   useEffect(() => {
     if (!channel) return
+    // The canvas shows a saved version; its draft is put back when the version is closed
+    if (useChannelEditorStore.getState().viewedVersion !== null) return
     const channelConfig = channel.config as ChannelConfig
     const { nodes: steps, edges, notes, runtime } = channelConfig
 
@@ -264,7 +271,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
 
   // handle save button
   const handleSave = useCallback(async () => {
-    if (!accessToken) return
+    if (!accessToken || viewingVersion) return
 
     const { errors } = await gruentClient(accessToken).channels.updateConfig(
       spaceId,
@@ -289,12 +296,22 @@ const ChannelByIdEditClientPage: FC<Props> = ({
       return
     }
 
+    queryClient.invalidateQueries({ queryKey: channelVersionsKey(spaceId, channelId) })
+
     addToast({
       title: 'Successfully updated the channel',
       body: 'The channel configuration has successfully been saved as a draft.',
       level: 'success',
     })
-  }, [channelConfig, spaceId, accessToken, setValidationErrors])
+  }, [
+    channelConfig,
+    spaceId,
+    channelId,
+    accessToken,
+    setValidationErrors,
+    viewingVersion,
+    queryClient,
+  ])
 
   // handle publish button
   const handlePublish = useCallback(async () => {
@@ -311,7 +328,9 @@ const ChannelByIdEditClientPage: FC<Props> = ({
 
       return
     }
-  }, [channelId, spaceId, accessToken])
+
+    queryClient.invalidateQueries({ queryKey: channelVersionsKey(spaceId, channelId) })
+  }, [channelId, spaceId, accessToken, queryClient])
 
   // handle unpublish button
   const handleUnpublish = useCallback(async () => {
@@ -329,6 +348,9 @@ const ChannelByIdEditClientPage: FC<Props> = ({
       return
     }
   }, [channelId, spaceId, accessToken])
+
+  // Publishing deploys the saved draft, not the version being viewed
+  const publishDisabled = !channelStatus || channelStatus === 'INITIALIZING' || viewingVersion
 
   const hasSelection = !!(currentStep || currentEdge || currentNote)
   const selectionLabel = currentStep ? 'step' : currentNote ? 'note' : 'connection'
@@ -450,13 +472,13 @@ const ChannelByIdEditClientPage: FC<Props> = ({
               className={`
                   relative w-9 h-6 rounded-full transition-colors duration-300
                   ${channelStatus === 'PUBLISHED' ? 'bg-green-600' : 'bg-gray-300 dark:bg-gray-600'}
-                  ${!channelStatus || channelStatus === 'INITIALIZING' ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
+                  ${publishDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
                 `}
               onClick={() => {
-                if (!channelStatus || channelStatus === 'INITIALIZING') return
+                if (publishDisabled) return
                 channelStatus === 'PUBLISHED' ? handleUnpublish() : handlePublish()
               }}
-              disabled={!channelStatus || channelStatus === 'INITIALIZING'}
+              disabled={publishDisabled}
             >
               <motion.div
                 className="absolute top-1 left-1 w-4 h-4 bg-white rounded-full"
@@ -471,15 +493,10 @@ const ChannelByIdEditClientPage: FC<Props> = ({
             Last saved: {dayjs(channel?.updatedAt).format('M/D/YY')} at{' '}
             {dayjs(channel?.updatedAt).format('hh:mm a')}
           </p>
-          <Button variant="outline" size="sm" onClick={handleSave}>
+          <Button variant="outline" size="sm" disabled={viewingVersion} onClick={handleSave}>
             Save
           </Button>
-          <TestRunReports
-            orgId={orgId}
-            spaceId={spaceId}
-            channelId={channelId}
-            variant="icon"
-          />
+          <TestRunReports orgId={orgId} spaceId={spaceId} channelId={channelId} variant="icon" />
           <Button
             variant="outline"
             size="sm"
@@ -503,22 +520,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
           >
             <FileSearchIcon />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
-            aria-label="Channel versions"
-            title="Channel versions"
-            onClick={() =>
-              addToast({
-                title: 'Coming soon',
-                body: 'Channel versions are coming soon!',
-                level: 'info',
-              })
-            }
-          >
-            <HistoryIcon />
-          </Button>
+          <ChannelVersions spaceId={spaceId} channelId={channelId} />
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon-sm" aria-label="Open actions menu">
@@ -530,7 +532,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
                 <ShareIcon /> Export
                 <DropdownMenuShortcut>{modifierKeySymbol}E</DropdownMenuShortcut>
               </DropdownMenuItem>
-              <DropdownMenuItem onSelect={handleSave}>
+              <DropdownMenuItem disabled={viewingVersion} onSelect={handleSave}>
                 <SaveIcon /> Save
                 <DropdownMenuShortcut>{modifierKeySymbol}S</DropdownMenuShortcut>
               </DropdownMenuItem>
@@ -565,6 +567,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
           {userId && <UserMenu userId={userId} />}
         </div>
       </header>
+      <VersionBanner spaceId={spaceId} channelId={channelId} />
       <div
         id="channelEditor"
         className="relative flex min-h-0 grow overflow-hidden border-t border-sidebar-border bg-background text-foreground"
@@ -623,7 +626,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
         </Modal>
 
         <AnimatePresence initial={false}>
-          {stepLibraryOpen && (
+          {stepLibraryOpen && !viewingVersion && (
             <motion.aside
               key="stepLibrary"
               className="shrink-0 overflow-hidden border-r bg-background"
@@ -647,7 +650,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
           }}
           toolbar={
             <>
-              {!stepLibraryOpen && (
+              {!stepLibraryOpen && !viewingVersion && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -658,7 +661,7 @@ const ChannelByIdEditClientPage: FC<Props> = ({
                 </Button>
               )}
               <AnimatePresence initial={false}>
-                {hasSelection && (
+                {hasSelection && !viewingVersion && (
                   <motion.div
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -686,31 +689,34 @@ const ChannelByIdEditClientPage: FC<Props> = ({
           className="w-[360px] xl:w-[400px] shrink-0 border-l bg-background flex flex-col overflow-y-auto"
           data-testid="channel-inspector"
         >
-          {currentStep && <StepOptionsPane spaceId={spaceId} channelConfig={channelConfig} />}
-          {currentNote && <NoteOptionsPane />}
-          {currentEdge && (
-            <InspectorSection
-              title="Connection"
-              description={`${steps.get(currentEdge.from.nodeId)?.metadata.name ?? 'Unknown step'} → ${steps.get(currentEdge.to.nodeId)?.metadata.name ?? 'Unknown step'}`}
-              media={
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                  <SplineIcon className="size-[18px]" />
-                </div>
-              }
-            />
-          )}
-          {!hasSelection && (
-            <InspectorSection
-              title="Nothing selected"
-              description="Select a step or note on the canvas to configure it."
-              media={
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground">
-                  <MousePointerClickIcon className="size-[18px]" />
-                </div>
-              }
-            />
-          )}
-          <ChannelOptionsPane spaceId={spaceId} channel={channel} />
+          {/* Disables every field while a saved version is shown */}
+          <fieldset disabled={viewingVersion} className="contents">
+            {currentStep && <StepOptionsPane spaceId={spaceId} channelConfig={channelConfig} />}
+            {currentNote && <NoteOptionsPane />}
+            {currentEdge && (
+              <InspectorSection
+                title="Connection"
+                description={`${steps.get(currentEdge.from.nodeId)?.metadata.name ?? 'Unknown step'} → ${steps.get(currentEdge.to.nodeId)?.metadata.name ?? 'Unknown step'}`}
+                media={
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                    <SplineIcon className="size-[18px]" />
+                  </div>
+                }
+              />
+            )}
+            {!hasSelection && (
+              <InspectorSection
+                title="Nothing selected"
+                description="Select a step or note on the canvas to configure it."
+                media={
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-md border border-dashed text-muted-foreground">
+                    <MousePointerClickIcon className="size-[18px]" />
+                  </div>
+                }
+              />
+            )}
+            <ChannelOptionsPane spaceId={spaceId} channel={channel} />
+          </fieldset>
         </aside>
       </div>
     </>

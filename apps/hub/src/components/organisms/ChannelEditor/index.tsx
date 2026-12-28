@@ -65,6 +65,7 @@ const ChannelEditorCanvas: FC<Props> = ({ hooks, toolbar }) => {
   const currentEdge = useChannelEditorStore((state) => state.currentEdge)
   const currentNote = useChannelEditorStore((state) => state.currentNote)
   const validationErrors = useChannelEditorStore((state) => state.validationErrors)
+  const readOnly = useChannelEditorStore((state) => state.viewedVersion !== null)
   const upsertStep = useChannelEditorStore((state) => state.upsertStep)
   const moveStep = useChannelEditorStore((state) => state.moveStep)
   const upsertEdge = useChannelEditorStore((state) => state.upsertEdge)
@@ -215,8 +216,8 @@ const ChannelEditorCanvas: FC<Props> = ({ hooks, toolbar }) => {
     <div
       ref={editorRef}
       tabIndex={0}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
+      onDragOver={readOnly ? undefined : handleDragOver}
+      onDrop={readOnly ? undefined : handleDrop}
       className="relative grow flex flex-col min-w-0 focus:outline-hidden bg-muted/40 dark:bg-background [--channel-editor-idle-color:var(--color-gray-400)] dark:[--channel-editor-idle-color:var(--color-gray-600)]"
       data-testid="channel-editor"
     >
@@ -246,6 +247,8 @@ const ChannelEditorCanvas: FC<Props> = ({ hooks, toolbar }) => {
         onEdgeClick={handleEdgeClick}
         onPaneClick={clearSelection}
         onConnect={handleConnect}
+        nodesDraggable={!readOnly}
+        nodesConnectable={!readOnly}
         colorMode={userTheme === 'dark' ? 'dark' : 'light'}
         defaultViewport={DEFAULT_VIEWPORT}
         minZoom={MIN_ZOOM}

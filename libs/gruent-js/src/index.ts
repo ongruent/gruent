@@ -18,8 +18,10 @@ import {
   createTestRun,
   deleteChannel,
   getChannel,
+  getChannelVersion,
   getTestRun,
   listChannels,
+  listChannelVersions,
   publishChannel,
   unpublishChannel,
   updateChannelConfig,
@@ -35,9 +37,6 @@ import {
   listConnections,
   updateConnection,
 } from './connections'
-import { getCertificate } from './certificates'
-import getTestRunReport from './testRuns/get'
-import listTestRunReports from './testRuns/list'
 import healthcheck from './healthcheck'
 import {
   CreateModelInput,
@@ -73,6 +72,8 @@ import { createSpace, deleteSpaceById, getSpaceById, updateSpaceById } from './s
 import { createTag, deleteTag, listTags } from './tags'
 import applyTagById from './tags/apply'
 import removeTagById from './tags/remove'
+import getTestRunReport from './testRuns/get'
+import listTestRunReports from './testRuns/list'
 import { getUserById, userSearch } from './users'
 
 export type ClientOptions = Partial<{
@@ -228,6 +229,15 @@ export class Client {
         compileChannel(this.key, this._config, spaceId, channelId, channelConfig),
       delete: (spaceId: string, channelId: string) =>
         deleteChannel(this.key, this._config, spaceId, channelId),
+      versions: {
+        list: (
+          spaceId: string,
+          channelId: string,
+          options?: Pick<ListRequestOptions, 'page' | 'resultsPerPage'>,
+        ) => listChannelVersions(this.key, this._config, spaceId, channelId, options),
+        get: (spaceId: string, channelId: string, version: number) =>
+          getChannelVersion(this.key, this._config, spaceId, channelId, version),
+      },
       testRuns: {
         create: (orgId: string, spaceId: string, channelId: string, input: CreateTestRunInput) =>
           createTestRun(this.key, this._config, orgId, spaceId, channelId, input),
