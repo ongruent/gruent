@@ -1,14 +1,13 @@
 import { Button } from '@gruent/libs/frontend/components/core/button'
 import OpenModalButton from '@gruent/libs/frontend/components/OpenModalButton'
 import { APP_URL, DISCORD_URL, GITHUB_URL } from '@gruent/libs/frontend/util/siteLinks'
-import { cn } from 'cn'
 import { Metadata } from 'next'
-import type { ReactNode } from 'react'
 import AiExamples from '../components/AiExamples'
 import ExampleChannel from '../components/ExampleChannel'
 import { ChannelPanel, ConnectionPanel, ModelPanel } from '../components/ProductPanels'
 import RunsCalculator from '../components/RunsCalculator'
 import RunTimeline from '../components/RunTimeline'
+import { Section, SectionHeading } from '../components/Section'
 
 const title = 'Gruent | Connect two systems without building a third'
 const description =
@@ -79,18 +78,6 @@ const TEST_SCHEDULES = [
   { name: 'Slow start', d: 'M0 48 Q48 48 96 8' },
   { name: 'Fast start', d: 'M0 48 Q48 8 96 8' },
 ]
-
-const Section = ({ children, className }: { children: ReactNode; className?: string }) => (
-  <section className={cn('py-20 sm:py-28', className)}>
-    <div className="mx-auto max-w-6xl px-5 sm:px-8">{children}</div>
-  </section>
-)
-
-const SectionHeading = ({ children }: { children: ReactNode }) => (
-  <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
-    {children}
-  </h2>
-)
 
 const HomePage = () => {
   return (
