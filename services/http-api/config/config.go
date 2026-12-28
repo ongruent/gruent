@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,7 +15,6 @@ import (
 	gruentSmtp "github.com/ongruent/gruent/services/http-api/services/smtp"
 	sqlcService "github.com/ongruent/gruent/services/http-api/services/sqlc"
 	"github.com/rs/zerolog"
-	"github.com/spf13/viper"
 )
 
 // Build time variables
@@ -31,121 +29,95 @@ const (
 // Global app config
 var Env environment.Env
 var EnvConf *EnvConfig
-var VaultConf *VaultConfig
+
+// SecretsClient stores user-defined secrets and certificates in Vault
 var SecretsClient secrets.SecretsClient
 
 // EnvConfig is the configuration we get from the environment variables
 type EnvConfig struct {
-	ApiVaultUsername string `mapstructure:"API_VAULT_USERNAME"`
-	ApiVaultPassword string `mapstructure:"API_VAULT_PASSWORD"`
-}
-
-// VaultConfig is the configuration we get from the Vault secrets
-type VaultConfig struct {
 	// Logging
-	LogLevel string `mapstructure:"LOG_LEVEL"`
+	LogLevel string `env:"LOG_LEVEL"`
 
 	// API server port
-	ApiPort int `mapstructure:"API_SERVER_PORT"`
+	ApiPort int `env:"API_SERVER_PORT,required"`
 
 	// Controller gRPC end point
-	ControllerGrpcServiceUrl string `mapstructure:"CONTROLLER_GRPC_SERVER_URL"`
+	ControllerGrpcServiceUrl string `env:"CONTROLLER_GRPC_SERVER_URL,required"`
 	// Optional E2E test service. Empty leaves channel testing disabled.
-	E2EGrpcServiceUrl string `mapstructure:"E2E_GRPC_SERVER_URL"`
+	E2EGrpcServiceUrl string `env:"E2E_GRPC_SERVER_URL"`
 	// Maximum planned inputs accepted by the API for one channel test run.
-	E2EMaxTotalInputs int `mapstructure:"E2E_MAX_TOTAL_INPUTS"`
+	E2EMaxTotalInputs int `env:"E2E_MAX_TOTAL_INPUTS"`
 
 	// Database
-	DatabaseUrl string `mapstructure:"DATABASE_URL"`
-	JwtSecret   string `mapstructure:"JWT_SECRET"`
+	DatabaseUrl string `env:"DATABASE_URL,required"`
+	JwtSecret   string `env:"JWT_SECRET,required"`
+
+	// Vault, which stores user-defined secrets and certificates. The username and password are only used in
+	// development.
+	VaultAddress  string `env:"VAULT_ADDRESS,required"`
+	VaultUsername string `env:"API_VAULT_USERNAME"`
+	VaultPassword string `env:"API_VAULT_PASSWORD"`
 
 	// Observability
-	OtelCollectorEndpoint string `mapstructure:"OTEL_COLLECTOR_ENDPOINT"`
+	OtelCollectorEndpoint string `env:"OTEL_COLLECTOR_ENDPOINT"`
 
 	// Clickhouse
-	ClickhouseHost     string `mapstructure:"CLICKHOUSE_HOST"`
-	ClickhousePort     int    `mapstructure:"CLICKHOUSE_PORT"`
-	ClickhouseUsername string `mapstructure:"CLICKHOUSE_USERNAME"`
-	ClickhousePassword string `mapstructure:"CLICKHOUSE_PASSWORD"`
-	ClickhouseDatabase string `mapstructure:"CLICKHOUSE_DATABASE"`
+	ClickhouseHost     string `env:"CLICKHOUSE_HOST"`
+	ClickhousePort     int    `env:"CLICKHOUSE_PORT"`
+	ClickhouseUsername string `env:"CLICKHOUSE_USERNAME"`
+	ClickhousePassword string `env:"CLICKHOUSE_PASSWORD"`
+	ClickhouseDatabase string `env:"CLICKHOUSE_DATABASE"`
 
 	// Redis
-	RedisHost     string `mapstructure:"REDIS_HOST"`
-	RedisPort     int    `mapstructure:"REDIS_PORT"`
-	RedisUsername string `mapstructure:"REDIS_USERNAME"`
-	RedisPassword string `mapstructure:"REDIS_PASSWORD"`
+	RedisHost     string `env:"REDIS_HOST"`
+	RedisPort     int    `env:"REDIS_PORT"`
+	RedisUsername string `env:"REDIS_USERNAME"`
+	RedisPassword string `env:"REDIS_PASSWORD"`
 
 	// HTTP trigger ingress (services/ingress): NATS for invoking runtime workers, read access to the
 	// artifact storage that holds the routing table, and the controller's artifact signing public keys
 	// (`<key ID>=<base64 public key>`, comma-separated). The ingress is disabled when these are unset.
-	NatsUrl                        string `mapstructure:"NATS_URL"`
-	ArtifactStorageEndpoint        string `mapstructure:"ARTIFACT_STORAGE_ENDPOINT"`
-	ArtifactStorageAccessKeyID     string `mapstructure:"ARTIFACT_STORAGE_ACCESS_KEY_ID"`
-	ArtifactStorageSecretAccessKey string `mapstructure:"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`
-	ArtifactStorageBucket          string `mapstructure:"ARTIFACT_STORAGE_BUCKET"`
-	ArtifactStorageRegion          string `mapstructure:"ARTIFACT_STORAGE_REGION"`
-	ArtifactStorageUseSSL          bool   `mapstructure:"ARTIFACT_STORAGE_USE_SSL"`
-	ArtifactSigningKeyring         string `mapstructure:"ARTIFACT_SIGNING_KEYRING"`
+	NatsUrl                        string `env:"NATS_URL"`
+	ArtifactStorageEndpoint        string `env:"ARTIFACT_STORAGE_ENDPOINT"`
+	ArtifactStorageAccessKeyID     string `env:"ARTIFACT_STORAGE_ACCESS_KEY_ID"`
+	ArtifactStorageSecretAccessKey string `env:"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`
+	ArtifactStorageBucket          string `env:"ARTIFACT_STORAGE_BUCKET"`
+	ArtifactStorageRegion          string `env:"ARTIFACT_STORAGE_REGION"`
+	ArtifactStorageUseSSL          bool   `env:"ARTIFACT_STORAGE_USE_SSL"`
+	ArtifactSigningKeyring         string `env:"ARTIFACT_SIGNING_KEYRING"`
 
 	// SMTP
-	SmtpHost     string `mapstructure:"SMTP_HOST"`
-	SmtpPort     int    `mapstructure:"SMTP_PORT"`
-	SmtpUser     string `mapstructure:"SMTP_USER"`
-	SmtpPassword string `mapstructure:"SMTP_PASSWORD"`
+	SmtpHost     string `env:"SMTP_HOST"`
+	SmtpPort     int    `env:"SMTP_PORT"`
+	SmtpUser     string `env:"SMTP_USER"`
+	SmtpPassword string `env:"SMTP_PASSWORD"`
 }
 
 func init() {
 	Env = environment.GetFromEnvVar()
-	EnvConf, VaultConf = load(Env)
+	EnvConf = load(Env)
 }
 
-func load(env environment.Env) (envConfig *EnvConfig, vaultConfig *VaultConfig) {
-	var err error
-
-	viper.SetConfigType("env")
-	viper.AutomaticEnv()
-
-	// Vault address from the environment variables
-	vaultAddress := os.Getenv("VAULT_ADDRESS")
-
+func load(env environment.Env) *EnvConfig {
 	if env == environment.Test {
-		VaultConf = &VaultConfig{
+		return &EnvConfig{
 			JwtSecret:         "super-secret-jwt-token-with-at-least-32-characters-long",
 			E2EMaxTotalInputs: 10000,
 		}
-		return
-	} else if env == environment.Development {
-		viper.BindEnv("API_VAULT_USERNAME")
-		viper.BindEnv("API_VAULT_PASSWORD")
-
-		// Put the read config into our app config struct
-		if err := viper.Unmarshal(&envConfig); err != nil {
-			panic(err)
-		}
-
-		// In a local setup, we use UserPass auth method to authenticate
-		// with vault, and get a token that way. This token is valid for the
-		// duration of the app
-		SecretsClient, err = secrets.NewClient(vaultAddress, envConfig.ApiVaultUsername, envConfig.ApiVaultPassword, "")
-		if err != nil {
-			panic(fmt.Sprintf("Could not connect to Vault, %v", err))
-		}
-	} else if env == environment.Production {
-		// In a production setup, Vault is setup to "inject" a token into
-		// the container this application is running on, so we don't need
-		// to authenticate
-		SecretsClient, err = secrets.NewClient(vaultAddress, "", "", secrets.VaultTokenFilePath)
-		if err != nil {
-			panic(fmt.Sprintf("Could not connect to Vault, %v", err))
-		}
-	} else {
+	}
+	if env != environment.Development && env != environment.Production {
 		panic(fmt.Sprintf("Unknown or empty environment env var: %v", env))
 	}
 
-	// Load secrets from Vault into the VaultConfig struct
-	vaultConfig, err = loadVaultSecrets()
+	envConfig := &EnvConfig{}
+	if err := environment.Load(envConfig); err != nil {
+		panic(fmt.Sprintf("Invalid environment variables:\n%v", err))
+	}
+
+	// Initialize the client for user-defined secrets and certificates
+	err := initSecretsClient(env, envConfig)
 	if err != nil {
-		panic(fmt.Sprintf("Error loading Vault secrets: %v", err))
+		panic(fmt.Sprintf("Could not connect to Vault, %v", err))
 	}
 
 	// Print the info banner only for the main process, since fiber http framework
@@ -154,97 +126,61 @@ func load(env environment.Env) (envConfig *EnvConfig, vaultConfig *VaultConfig) 
 		info := environment.BuildInfo{
 			ServiceName: "HTTP API",
 			Version:     BuildVersion,
-			LogLevel:    vaultConfig.LogLevel,
+			LogLevel:    envConfig.LogLevel,
 			CommitHash:  BuildCommit,
 			BuildTime:   BuildTime,
 			Dirty:       BuildDirty,
 			Creator:     BuildCreator,
 			ExtraFields: map[string]any{
-				"Vault Address": vaultAddress,
-				"API Port":      vaultConfig.ApiPort,
+				"Vault Address": envConfig.VaultAddress,
+				"API Port":      envConfig.ApiPort,
 			},
 		}
 		fmt.Println(environment.PrintInfoBanner(info))
 	}
 
-	// If we are running in a development environment, we need to set the engine grpc server url to the local address.
-	// This is because the orchestrator is running in the same container as the http-api.
-	//
-	// In all other environments, the orchestrator is running in a different container,
-	// so we don't need to do this.
-	if env == environment.Development {
-		// Strip the port from the engine grpc server url
-		controllerGrpcServerUrl := strings.Split(vaultConfig.ControllerGrpcServiceUrl, ":")
-		vaultConfig.ControllerGrpcServiceUrl = fmt.Sprintf("127.0.0.1:%s", controllerGrpcServerUrl[1])
-	}
-
 	// Initialize the DB client
-	fmt.Printf("Initializing database client with URL: %s\n", vaultConfig.DatabaseUrl)
-	err = initDbClient(vaultConfig.DatabaseUrl)
+	fmt.Printf("Initializing database client with URL: %s\n", envConfig.DatabaseUrl)
+	err = initDbClient(envConfig.DatabaseUrl)
 	if err != nil {
 		panic(fmt.Sprintf("Error initializing database client: %v", err))
 	}
 
 	// Initialize the Clickhouse client
-	err = initClickhouseClient(vaultConfig.ClickhouseHost, vaultConfig.ClickhousePort, vaultConfig.ClickhouseUsername, vaultConfig.ClickhousePassword, vaultConfig.ClickhouseDatabase)
+	err = initClickhouseClient(envConfig.ClickhouseHost, envConfig.ClickhousePort, envConfig.ClickhouseUsername, envConfig.ClickhousePassword, envConfig.ClickhouseDatabase)
 	if err != nil {
 		panic(fmt.Sprintf("Error initializing Clickhouse client: %v", err))
 	}
 
 	// Initialize the SMTP client
-	err = initSmtpClient(vaultConfig.SmtpHost, vaultConfig.SmtpPort, vaultConfig.SmtpUser, vaultConfig.SmtpPassword)
+	err = initSmtpClient(envConfig.SmtpHost, envConfig.SmtpPort, envConfig.SmtpUser, envConfig.SmtpPassword)
 	if err != nil {
 		panic(fmt.Sprintf("Error initializing SMTP client: %v", err))
 	}
 
 	// Setup logging
-	zerolog.SetGlobalLevel(observability.LogLevel(vaultConfig.LogLevel).Level())
+	zerolog.SetGlobalLevel(observability.LogLevel(envConfig.LogLevel).Level())
 
-	return
+	return envConfig
 }
 
-func loadVaultSecrets() (*VaultConfig, error) {
-	// Retrieve the secrets from Vault
-	secrets, err := SecretsClient.ReadKeyValue(context.Background(), "config/http-api")
+func initSecretsClient(env environment.Env, envConfig *EnvConfig) error {
+	// In a development setup, we use the UserPass auth method to authenticate with Vault, and get a token that
+	// way. This token is valid for the duration of the app.
+	username, password, tokenFilePath := envConfig.VaultUsername, envConfig.VaultPassword, ""
+	if env == environment.Production {
+		// In a production setup, Vault is setup to "inject" a token into the container this application is
+		// running on, so we don't need to authenticate
+		username, password, tokenFilePath = "", "", secrets.VaultTokenFilePath
+	}
+
+	client, err := secrets.NewClient(envConfig.VaultAddress, username, password, tokenFilePath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to retrieve secrets from Vault: %w", err)
+		return err
 	}
 
-	// Safely assign each value, with a fallback to empty string or handle nil cases
-	vaultConfig := &VaultConfig{
-		LogLevel:                 SecretsClient.GetStringFromMap(secrets, "LOG_LEVEL"),
-		ApiPort:                  SecretsClient.GetIntFromMap(secrets, "API_SERVER_PORT"),
-		ControllerGrpcServiceUrl: SecretsClient.GetStringFromMap(secrets, "CONTROLLER_GRPC_SERVER_URL"),
-		E2EGrpcServiceUrl:        SecretsClient.GetStringFromMap(secrets, "E2E_GRPC_SERVER_URL"),
-		E2EMaxTotalInputs:        SecretsClient.GetIntFromMap(secrets, "E2E_MAX_TOTAL_INPUTS"),
-		DatabaseUrl:              SecretsClient.GetStringFromMap(secrets, "DATABASE_URL"),
-		JwtSecret:                SecretsClient.GetStringFromMap(secrets, "JWT_SECRET"),
-		OtelCollectorEndpoint:    SecretsClient.GetStringFromMap(secrets, "OTEL_COLLECTOR_ENDPOINT"),
-		ClickhouseHost:           SecretsClient.GetStringFromMap(secrets, "CLICKHOUSE_HOST"),
-		ClickhousePort:           SecretsClient.GetIntFromMap(secrets, "CLICKHOUSE_PORT"),
-		ClickhouseUsername:       SecretsClient.GetStringFromMap(secrets, "CLICKHOUSE_USERNAME"),
-		ClickhousePassword:       SecretsClient.GetStringFromMap(secrets, "CLICKHOUSE_PASSWORD"),
-		ClickhouseDatabase:       SecretsClient.GetStringFromMap(secrets, "CLICKHOUSE_DATABASE"),
-		RedisHost:                SecretsClient.GetStringFromMap(secrets, "REDIS_HOST"),
-		RedisPort:                SecretsClient.GetIntFromMap(secrets, "REDIS_PORT"),
-		RedisUsername:            SecretsClient.GetStringFromMap(secrets, "REDIS_USERNAME"),
-		RedisPassword:            SecretsClient.GetStringFromMap(secrets, "REDIS_PASSWORD"),
-		SmtpHost:                 SecretsClient.GetStringFromMap(secrets, "SMTP_HOST"),
-		SmtpPort:                 SecretsClient.GetIntFromMap(secrets, "SMTP_PORT"),
-		SmtpUser:                 SecretsClient.GetStringFromMap(secrets, "SMTP_USER"),
-		SmtpPassword:             SecretsClient.GetStringFromMap(secrets, "SMTP_PASSWORD"),
-
-		NatsUrl:                        SecretsClient.GetStringFromMap(secrets, "NATS_URL"),
-		ArtifactStorageEndpoint:        SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_ENDPOINT"),
-		ArtifactStorageAccessKeyID:     SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_ACCESS_KEY_ID"),
-		ArtifactStorageSecretAccessKey: SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_SECRET_ACCESS_KEY"),
-		ArtifactStorageBucket:          SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_BUCKET"),
-		ArtifactStorageRegion:          SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_REGION"),
-		ArtifactStorageUseSSL:          SecretsClient.GetBoolFromMap(secrets, "ARTIFACT_STORAGE_USE_SSL"),
-		ArtifactSigningKeyring:         SecretsClient.GetStringFromMap(secrets, "ARTIFACT_SIGNING_KEYRING"),
-	}
-
-	return vaultConfig, nil
+	SecretsClient = client
+	return nil
 }
 
 func initDbClient(databaseUrl string) error {

@@ -16,9 +16,8 @@ Run history is in memory and unfinished runs are interrupted on service shutdown
 
 ## Configuration
 
-In development, the service authenticates to Vault with `API_VAULT_USERNAME=e2e` and reads
-`config/e2e`. In production it uses the injected Vault token. Tests use local defaults and do not
-contact Vault.
+The service reads its configuration from environment variables and does not start when a required one is
+missing or invalid. Tests use local defaults.
 
 | Key | Meaning |
 | --- | --- |

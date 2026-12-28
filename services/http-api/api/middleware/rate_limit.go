@@ -12,10 +12,10 @@ import (
 )
 
 var redisStore = redis.New(redis.Config{
-	Host:     config.VaultConf.RedisHost,
-	Port:     config.VaultConf.RedisPort,
-	Username: config.VaultConf.RedisUsername,
-	Password: config.VaultConf.RedisPassword,
+	Host:     config.EnvConf.RedisHost,
+	Port:     config.EnvConf.RedisPort,
+	Username: config.EnvConf.RedisUsername,
+	Password: config.EnvConf.RedisPassword,
 })
 
 var userRateLimiterConfig = limiter.Config{

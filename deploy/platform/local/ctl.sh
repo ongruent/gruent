@@ -23,8 +23,7 @@ RUNTIME_CTL="$REPO_ROOT/services/runtime/deploy/local/ctl.sh"
 NETWORK="gruent_network"
 COMPOSE=(docker compose -f "$SCRIPT_DIR/docker-compose.yaml")
 
-# Backend services that must be healthy before Vault is seeded and the API
-# and controller start. Both load their configuration from Vault on startup.
+# Backend services that must be healthy before the API and controller start
 SUPPORTING_SERVICES=(postgres redis nats vault clickhouse otel-collector minio inbucket)
 BACKEND_APPS=(controller http-api)
 E2E_APPS=(e2e)
@@ -91,9 +90,6 @@ start_backend() {
 
     log "Starting backend supporting services"
     "${COMPOSE[@]}" up --build --detach --wait --wait-timeout 300 "${SUPPORTING_SERVICES[@]}"
-
-    log "Seeding Vault"
-    "$SCRIPT_DIR/seed-vault.sh"
 
     log "Starting the controller and API (the first start compiles both, which can take a few minutes)"
     "${COMPOSE[@]}" up --build --detach --wait --wait-timeout 900 "${BACKEND_APPS[@]}"

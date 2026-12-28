@@ -24,7 +24,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 
 	// Set up controller client
 	// TODO: Add TLS to this connection for production
-	controllerConn, err := grpc.NewClient(config.VaultConf.ControllerGrpcServiceUrl,
+	controllerConn, err := grpc.NewClient(config.EnvConf.ControllerGrpcServiceUrl,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
 	)
@@ -41,7 +41,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	if err != nil {
 		request.Span.SetAttributes(
 			attribute.String("error.type", "grpc_request"),
-			attribute.String("error.message", fmt.Sprintf("failed to setup controller grpc client: endpoint is %v and error is %v", config.VaultConf.ControllerGrpcServiceUrl, err)),
+			attribute.String("error.message", fmt.Sprintf("failed to setup controller grpc client: endpoint is %v and error is %v", config.EnvConf.ControllerGrpcServiceUrl, err)),
 		)
 		response := gruenthttp.NewErrorResponse([]any{
 			"Could not get the status of the channel at this time. Please try again.",

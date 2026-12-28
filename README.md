@@ -34,7 +34,7 @@ The full platform runs locally in containers. Runtime workers run in a local [ki
 | `pnpm nx start platform --profile=frontend` | The hub (http://localhost:4200) and site (http://localhost:8001) dev servers |
 | `pnpm nx start platform --profile=e2e` | The backend, then the optional E2E test service on localhost:9004 |
 
-Each stage waits until its services are ready before the next one starts, and creates any missing local env files from their `.env*.example` files. `pnpm nx stop platform` stops the whole stack and deletes the kind cluster; Docker volumes are kept. It also accepts `--profile`.
+Each stage waits until its services are ready before the next one starts, and creates any missing local env files from their `.env*.example` files. The API, controller, and E2E service read their configuration from `.env.api`, `.env.controller`, and `.env.e2e` in `deploy/platform/local`; Vault only stores user-defined secrets and certificates. `pnpm nx stop platform` stops the whole stack and deletes the kind cluster; Docker volumes are kept. It also accepts `--profile`.
 
 The API's E2E client remains disabled unless `E2E_GRPC_SERVER_URL` is set (use `e2e:9004` in `deploy/platform/local/.env.api`). Normal channel execution works without the E2E service.
 

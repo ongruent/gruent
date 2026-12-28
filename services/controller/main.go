@@ -21,7 +21,7 @@ import (
 func main() {
 	observability, err := telemetry.InitObservability(telemetry.InitConfig{
 		ServiceName:           "controller",
-		OtelCollectorEndpoint: config.VaultConf.OtelCollectorEndpoint,
+		OtelCollectorEndpoint: config.EnvConf.OtelCollectorEndpoint,
 		Environment:           config.Env,
 	})
 	if err != nil {
@@ -39,8 +39,8 @@ func main() {
 	}
 
 	service.Runtimes = runtimeDeployer()
-	if config.VaultConf.NatsURL != "" {
-		connection, err := subscribeObservations(service, config.VaultConf.NatsURL)
+	if config.EnvConf.NatsURL != "" {
+		connection, err := subscribeObservations(service, config.EnvConf.NatsURL)
 		if err != nil {
 			panic(fmt.Errorf("failed to subscribe to runtime observations: %v", err))
 		}
@@ -50,8 +50,8 @@ func main() {
 	}
 
 	server := api.New(service)
-	fmt.Printf("Starting controller server on port %d...\n", config.VaultConf.ControllerServerPort)
-	server.Listen(config.VaultConf.ControllerServerPort)
+	fmt.Printf("Starting controller server on port %d...\n", config.EnvConf.ControllerServerPort)
+	server.Listen(config.EnvConf.ControllerServerPort)
 }
 
 // runtimeDeployer returns the Kubernetes deployer of runtime workers, or nil if no cluster is configured.
@@ -61,7 +61,7 @@ func runtimeDeployer() deployments.Runtimes {
 		fmt.Printf("Runtime workers are not deployed: %v\n", err)
 		return nil
 	}
-	conf := config.VaultConf
+	conf := config.EnvConf
 	storageEndpoint := conf.RuntimeArtifactStorageEndpoint
 	if storageEndpoint == "" {
 		storageEndpoint = conf.ArtifactStorageEndpoint

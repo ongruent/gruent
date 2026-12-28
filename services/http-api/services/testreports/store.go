@@ -46,18 +46,18 @@ type Store struct {
 
 // New creates a report store from the HTTP API's artifact-storage configuration.
 func New() (*Store, error) {
-	if config.VaultConf == nil || config.VaultConf.ArtifactStorageEndpoint == "" || config.VaultConf.ArtifactStorageBucket == "" {
+	if config.EnvConf == nil || config.EnvConf.ArtifactStorageEndpoint == "" || config.EnvConf.ArtifactStorageBucket == "" {
 		return nil, errors.New("artifact storage is not configured")
 	}
-	client, err := minio.New(config.VaultConf.ArtifactStorageEndpoint, &minio.Options{
-		Creds:  credentials.NewStaticV4(config.VaultConf.ArtifactStorageAccessKeyID, config.VaultConf.ArtifactStorageSecretAccessKey, ""),
-		Secure: config.VaultConf.ArtifactStorageUseSSL,
-		Region: config.VaultConf.ArtifactStorageRegion,
+	client, err := minio.New(config.EnvConf.ArtifactStorageEndpoint, &minio.Options{
+		Creds:  credentials.NewStaticV4(config.EnvConf.ArtifactStorageAccessKeyID, config.EnvConf.ArtifactStorageSecretAccessKey, ""),
+		Secure: config.EnvConf.ArtifactStorageUseSSL,
+		Region: config.EnvConf.ArtifactStorageRegion,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("create artifact storage client: %w", err)
 	}
-	return &Store{client: client, bucket: config.VaultConf.ArtifactStorageBucket}, nil
+	return &Store{client: client, bucket: config.EnvConf.ArtifactStorageBucket}, nil
 }
 
 // Get retrieves and size-limits a report artifact.

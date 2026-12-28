@@ -217,7 +217,7 @@ func handleCredentialsLogin(user sqldb.AppUser, providedPassword string, ctx con
 
 	// Generate an access token
 	_, tokenSpan := otel.Tracer("sqlc").Start(ctx, "Generate tokens")
-	accessToken, err := gruenthttputil.GenerateAccessToken(user.ID, config.VaultConf.JwtSecret)
+	accessToken, err := gruenthttputil.GenerateAccessToken(user.ID, config.EnvConf.JwtSecret)
 	if err != nil {
 		tokenSpan.SetAttributes(
 			attribute.String("error.type", "jwt_generation"),

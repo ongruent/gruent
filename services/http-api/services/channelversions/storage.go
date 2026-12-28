@@ -25,7 +25,7 @@ type s3Storage struct {
 
 // newS3Storage uses the bucket that the controller uploads plans to.
 func newS3Storage() (*s3Storage, error) {
-	conf := config.VaultConf
+	conf := config.EnvConf
 	if conf == nil || conf.ArtifactStorageEndpoint == "" || conf.ArtifactStorageBucket == "" {
 		return nil, errors.New("artifact storage is not configured")
 	}

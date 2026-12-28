@@ -79,7 +79,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
 				return nil, fmt.Errorf("unexpected method: %s", token.Header["alg"])
 			}
-			return []byte(config.VaultConf.JwtSecret), nil
+			return []byte(config.EnvConf.JwtSecret), nil
 		})
 		if err != nil {
 			dbSpan.SetAttributes(

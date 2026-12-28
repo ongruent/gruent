@@ -63,14 +63,14 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		MaxRequestsPerSecond: request.Input.MaxRequestsPerSecond,
 		LifecycleCurve:       curve, MaxTotalInputs: request.Input.MaxTotalInputs,
 	}
-	if config.VaultConf.E2EMaxTotalInputs <= 0 {
+	if config.EnvConf.E2EMaxTotalInputs <= 0 {
 		return nil, fiber.NewError(fiber.StatusInternalServerError)
 	}
-	if err := runRequest.Validate(uint64(config.VaultConf.E2EMaxTotalInputs)); err != nil {
+	if err := runRequest.Validate(uint64(config.EnvConf.E2EMaxTotalInputs)); err != nil {
 		return nil, fiber.NewError(fiber.StatusBadRequest, err.Error())
 	}
 
-	client, err := e2eservice.New(config.VaultConf.E2EGrpcServiceUrl)
+	client, err := e2eservice.New(config.EnvConf.E2EGrpcServiceUrl)
 	if err != nil {
 		if errors.Is(err, e2eservice.ErrDisabled) {
 			return nil, fiber.NewError(fiber.StatusServiceUnavailable, "channel testing is unavailable: test service is not configured")

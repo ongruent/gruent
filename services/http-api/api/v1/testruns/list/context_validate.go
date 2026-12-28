@@ -10,7 +10,7 @@ func contextValidate(request *gruenthttp.Request[Input]) error {
 	request.Span.AddEvent("contextValidate")
 	return request.Authorize(gruenthttp.AuthorizeRequestParams{
 		BearerToken: request.Input.BearerToken,
-		JwtSecret:   config.VaultConf.JwtSecret,
+		JwtSecret:   config.EnvConf.JwtSecret,
 		ScopeId:     request.Input.SpaceId,
 		Namespace:   gruentpermissions.NamespaceChannelExecutions,
 		Action:      gruentpermissions.ActionGet,
