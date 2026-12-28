@@ -35,6 +35,14 @@ volumes:
   hub_next:
   site_next:
   go_deps_cache:
+  go_build_cache:
+
+# The repository is bind-mounted into each Go service's container, where Air
+# rebuilds and restarts the service when its source changes.
+x-go: &go
+  image: golang:1.26.5-bookworm
+  working_dir: /gruent
+  entrypoint: ["sh", "-c", 'go install github.com/air-verse/air@v1.68.0 && exec "$$@"', "--"]
 
 x-node: &node
   profiles: [frontend]
@@ -57,16 +65,12 @@ services:
   # Backend profile
 
   http-api:
+    <<: *go
     profiles: [backend]
     container_name: http-api
-    build:
-      context: ../../..
-      dockerfile: services/http-api/deploy/development/Dockerfile
-    image: gruent-http-api:local
     # Add routes to the runtime cluster's pod and service networks before
     # starting the API, so it can proxy inbound requests to runtime workers.
-    entrypoint: ["/gruent/services/runtime/deploy/local/route-to-runtime.sh", "--exec"]
-    command: ["air", "-c", "/gruent/services/http-api/.air.toml"]
+    command: ["/gruent/services/runtime/deploy/local/route-to-runtime.sh", "--exec", "air", "-c", "/gruent/services/http-api/.air.toml"]
     cap_add:
       - NET_ADMIN # Required to add routes to the runtime cluster networks
     ports:
@@ -74,6 +78,7 @@ services:
     volumes:
       - ../../..:/gruent
       - go_deps_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - gruent_network
@@ -109,17 +114,16 @@ services:
     restart: "no"
 
   controller:
+    <<: *go
     profiles: [backend]
     container_name: controller
-    build:
-      context: ../../..
-      dockerfile: services/controller/deploy/development/Dockerfile
-    image: gruent-controller:local
+    command: ["air", "-c", "/gruent/services/controller/.air.toml"]
     ports:
       - "9002:9002"
     volumes:
       - ../../..:/gruent
       - go_deps_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - gruent_network
@@ -152,17 +156,16 @@ services:
     restart: "no"
 
   e2e:
+    <<: *go
     profiles: [e2e]
     container_name: e2e
-    build:
-      context: ../../..
-      dockerfile: services/e2e/deploy/development/Dockerfile
-    image: gruent-e2e:local
+    command: ["air", "-c", "/gruent/services/e2e/.air.toml"]
     ports:
       - "9004:9004"
     volumes:
       - ../../..:/gruent
       - go_deps_cache:/go/pkg/mod
+      - go_build_cache:/root/.cache/go-build
     networks:
       - gruent_network
     env_file:

@@ -5,9 +5,10 @@
 # runtime workers by pod IP or ClusterIP. This is what lets the API proxy
 # inbound requests, such as HTTP source triggers, to runtime workers.
 #
-# The container needs the NET_ADMIN capability and the `ip` command. Missing
-# routes are not fatal: if the cluster isn't running yet, `pnpm nx start
-# platform` runs this script in the API container once the cluster is ready.
+# The container needs the NET_ADMIN capability. The `ip` command is installed
+# if it's missing, since the Go image doesn't include it. Missing routes are
+# not fatal: if the cluster isn't running yet, `pnpm nx start platform` runs
+# this script in the API container once the cluster is ready.
 #
 # Usage:
 #   route-to-runtime.sh                 add the routes
@@ -19,10 +20,21 @@ set -u
 NODE="${RUNTIME_CLUSTER_NODE:-gruent-control-plane}"
 CIDRS="${RUNTIME_CLUSTER_CIDRS:-10.244.0.0/16 10.96.0.0/16}"
 
+install_ip() {
+    command -v ip >/dev/null && return
+    echo "route-to-runtime: installing iproute2"
+    apt-get -qq update && apt-get -qq install -y --no-install-recommends -o DPkg::Lock::Timeout=60 iproute2 >/dev/null
+}
+
 add_routes() {
     node_ip="$(getent ahostsv4 "$NODE" 2>/dev/null | awk 'NR == 1 { print $1 }')"
     if [ -z "$node_ip" ]; then
         echo "route-to-runtime: $NODE is not reachable; skipping runtime routes (run \`pnpm nx start platform\`)" >&2
+        return 1
+    fi
+
+    if ! install_ip; then
+        echo "route-to-runtime: failed to install iproute2" >&2
         return 1
     fi
 

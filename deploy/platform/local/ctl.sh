@@ -92,14 +92,14 @@ start_backend() {
     "${COMPOSE[@]}" up --build --detach --wait --wait-timeout 300 "${SUPPORTING_SERVICES[@]}"
 
     log "Starting the controller and API (the first start compiles both, which can take a few minutes)"
-    "${COMPOSE[@]}" up --build --detach --wait --wait-timeout 900 "${BACKEND_APPS[@]}"
+    "${COMPOSE[@]}" up --detach --wait --wait-timeout 900 "${BACKEND_APPS[@]}"
 
     log "Backend is ready: API http://localhost:9001, controller localhost:9002"
 }
 
 start_e2e() {
     log "Starting the optional E2E test service"
-    "${COMPOSE[@]}" --profile backend --profile e2e up --build --detach --wait --wait-timeout 900 "${E2E_APPS[@]}"
+    "${COMPOSE[@]}" --profile backend --profile e2e up --detach --wait --wait-timeout 900 "${E2E_APPS[@]}"
     log "E2E test service is ready on localhost:9004"
 }
 
