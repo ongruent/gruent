@@ -32,7 +32,7 @@ func main() {
 	// Setup observability
 	observability, err := telemetry.InitObservability(telemetry.InitConfig{
 		ServiceName:           "http-api",
-		OtelCollectorEndpoint: config.VaultConf.OtelCollectorEndpoint,
+		OtelCollectorEndpoint: config.EnvConf.OtelCollectorEndpoint,
 		Environment:           config.Env,
 	})
 	if err != nil {
@@ -70,7 +70,7 @@ func main() {
 
 	// Start server in a goroutine
 	go func() {
-		if err := api.Listen(config.VaultConf.ApiPort); err != nil {
+		if err := api.Listen(config.EnvConf.ApiPort); err != nil {
 			panic(fmt.Errorf("Server error: %s", err))
 		}
 	}()
@@ -108,7 +108,7 @@ func migrateDatabase(ctx context.Context) error {
 
 // triggerIngressConfig returns the configuration of the HTTP trigger ingress.
 func triggerIngressConfig() ingress.Config {
-	conf := config.VaultConf
+	conf := config.EnvConf
 	return ingress.Config{
 		NATSURL: conf.NatsUrl,
 		Storage: ingress.Storage{

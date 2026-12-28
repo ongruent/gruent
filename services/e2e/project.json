@@ -63,7 +63,7 @@
       "options": {
         "context": "{workspaceRoot}",
         "cwd": "{workspaceRoot}",
-        "file": "services/e2e/deploy/development/Dockerfile",
+        "file": "services/e2e/deploy/production/Dockerfile",
         "push": false,
         "load": true
       },
@@ -73,7 +73,7 @@
             "gruent-e2e:local"
           ],
           "platforms": [],
-          "file": "services/e2e/deploy/development/Dockerfile"
+          "file": "services/e2e/deploy/production/Dockerfile"
         },
         "staging": {
           "tags": [

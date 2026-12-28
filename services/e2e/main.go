@@ -34,7 +34,7 @@ func run() error {
 	defer stop()
 
 	environment := environment.GetFromEnvVar()
-	configuration, err := config.Load(ctx, environment)
+	configuration, err := config.Load(environment)
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
 	}

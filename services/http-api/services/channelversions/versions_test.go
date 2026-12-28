@@ -227,9 +227,9 @@ func TestS3Storage(t *testing.T) {
 	if endpoint == "" {
 		t.Skip("HTTP_API_TEST_S3_ENDPOINT is not set")
 	}
-	previous := config.VaultConf
-	t.Cleanup(func() { config.VaultConf = previous })
-	config.VaultConf = &config.VaultConfig{
+	previous := config.EnvConf
+	t.Cleanup(func() { config.EnvConf = previous })
+	config.EnvConf = &config.EnvConfig{
 		ArtifactStorageEndpoint:        endpoint,
 		ArtifactStorageAccessKeyID:     os.Getenv("HTTP_API_TEST_S3_ACCESS_KEY_ID"),
 		ArtifactStorageSecretAccessKey: os.Getenv("HTTP_API_TEST_S3_SECRET_ACCESS_KEY"),

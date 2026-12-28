@@ -42,7 +42,7 @@ The API hosts the HTTP source ingress (`services/http-api/services/ingress`, whi
    other invocation failures.
 
 To try it locally with `pnpm nx start platform` (which adds the ingress settings to an existing
-`deploy/platform/local/.env.api`, seeds Vault and rebuilds the API), publish a channel with an HTTP source
+`deploy/platform/local/.env.api` and rebuilds the API), publish a channel with an HTTP source
 (`POST`, `sync`) → existence → HTTP response (`200`, body: input) on `success` / HTTP response (`500`) on
 `failure`, wait until it shows `PUBLISHED`, and call it:
 

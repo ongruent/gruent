@@ -20,7 +20,7 @@ var keyauthConfig = keyauth.Config{
 		requestSpan := trace.SpanFromContext(ctx.UserContext())
 
 		// Check if token is a JWT
-		t, err := jwt.Parse(token, gruenthttputil.ParseJwt(config.VaultConf.JwtSecret))
+		t, err := jwt.Parse(token, gruenthttputil.ParseJwt(config.EnvConf.JwtSecret))
 		if err != nil {
 			requestSpan.AddEvent(fmt.Sprintf("error validating token as JWT in authorization header: %s", err))
 		} else {

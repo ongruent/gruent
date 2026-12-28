@@ -61,7 +61,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	}
 
 	// Generate a new access token
-	accessToken, err := gruenthttputil.GenerateAccessToken(refreshToken.JoinedUserID, config.VaultConf.JwtSecret)
+	accessToken, err := gruenthttputil.GenerateAccessToken(refreshToken.JoinedUserID, config.EnvConf.JwtSecret)
 	if err != nil {
 		request.Span.SetAttributes(
 			attribute.String("error.type", "jwt_generation"),

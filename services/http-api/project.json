@@ -63,7 +63,7 @@
       "options": {
         "context": "{workspaceRoot}",
         "cwd": "{workspaceRoot}",
-        "file": "services/http-api/deploy/development/Dockerfile",
+        "file": "services/http-api/deploy/production/Dockerfile",
         "push": false,
         "load": true
       },
@@ -73,7 +73,7 @@
             "gruent-http-api:local"
           ],
           "platforms": [],
-          "file": "services/http-api/deploy/development/Dockerfile"
+          "file": "services/http-api/deploy/production/Dockerfile"
         },
         "staging": {
           "tags": [

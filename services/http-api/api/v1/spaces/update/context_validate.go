@@ -12,7 +12,7 @@ func contextValidate(request *gruenthttp.Request[Input]) error {
 
 	authorizeRequestParams := gruenthttp.AuthorizeRequestParams{
 		BearerToken: request.Input.BearerToken,
-		JwtSecret:   config.VaultConf.JwtSecret,
+		JwtSecret:   config.EnvConf.JwtSecret,
 		ScopeId:     request.Input.OrgId,
 		Namespace:   gruentpermissions.NamespaceSpaces,
 		Action:      gruentpermissions.ActionUpdate,

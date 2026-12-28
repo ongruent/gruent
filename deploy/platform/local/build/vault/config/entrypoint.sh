@@ -65,23 +65,10 @@ path "kv/*" {
 }
 ' | vault policy write emqx-container -
 
-# Create a service account and policy.
-vault write auth/userpass/users/service password=gruent policies=service
-
-echo '
-path "kv/*" {
-  capabilities = ["create", "read", "update", "patch", "delete", "list"]
-}
-' | vault policy write service -
-
 # Create a rules-engine services user and policy
 vault write auth/userpass/users/rules-engine password=gruent policies=rules-engine
 
 echo '
-path "kv/config/*" {
-  capabilities = ["read"]
-}
-
 path "kv/spaces/*" {
   capabilities = ["read"]
 }
@@ -95,10 +82,6 @@ path "kv/certs/*" {
 vault write auth/userpass/users/http-api password=gruent policies=http-api
 
 echo '
-path "kv/config/http-api" {
-  capabilities = ["read"]
-}
-
 path "kv/spaces/*" {
   capabilities = ["create", "read", "update", "patch", "delete", "list"]
 }
@@ -116,24 +99,6 @@ path "pki/issue/*" {
 }
 ' | vault policy write http-api -
 
-# Create a controller service user and policy
-vault write auth/userpass/users/controller password=gruent policies=controller
-
-echo '
-path "kv/config/controller" {
-  capabilities = ["read"]
-}
-' | vault policy write controller -
-
-# Create an E2E test service user and policy
-vault write auth/userpass/users/e2e password=gruent policies=e2e
-
-echo '
-path "kv/config/e2e" {
-  capabilities = ["read"]
-}
-' | vault policy write e2e -
-
 # Create a runtime workers user and policy. Workers resolve the secrets of their channel's connections.
 vault write auth/userpass/users/runtime password=gruent policies=runtime
 
@@ -142,15 +107,6 @@ path "kv/spaces/*" {
   capabilities = ["read"]
 }
 ' | vault policy write runtime -
-
-# Create a tests services user and policy
-vault write auth/userpass/users/tests password=gruent policies=tests
-
-echo '
-path "kv/config/tests" {
-  capabilities = ["read"]
-}
-' | vault policy write tests -
 
 # Setup KV engine
 /vault/config/setup_vault_kv.sh

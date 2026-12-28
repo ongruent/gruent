@@ -11,7 +11,7 @@ func contextValidate(request *gruenthttp.Request[Input]) error {
 	// Authorize returns a *fiber.Error, which must not be returned as an error while it is nil
 	if err := request.Authorize(gruenthttp.AuthorizeRequestParams{
 		BearerToken: request.Input.BearerToken,
-		JwtSecret:   config.VaultConf.JwtSecret,
+		JwtSecret:   config.EnvConf.JwtSecret,
 		ScopeId:     request.Input.SpaceId,
 		Namespace:   gruentpermissions.NamespaceChannels,
 		Action:      gruentpermissions.ActionGet,

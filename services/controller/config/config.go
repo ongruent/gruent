@@ -11,12 +11,10 @@ import (
 	"github.com/ongruent/gruent/libs/engine/signing"
 	"github.com/ongruent/gruent/libs/legacy/engine/environment"
 	"github.com/ongruent/gruent/libs/legacy/engine/observability"
-	"github.com/ongruent/gruent/libs/secrets"
 	"github.com/ongruent/gruent/services/controller/internal/artifacts"
 	"github.com/ongruent/gruent/services/controller/internal/artifactstore"
 	sqlcService "github.com/ongruent/gruent/services/controller/internal/sqlc"
 	"github.com/rs/zerolog"
-	"github.com/spf13/viper"
 )
 
 // Build time variables
@@ -31,111 +29,70 @@ const (
 // Global app config
 var Env environment.Env
 var EnvConf *EnvConfig
-var VaultConf *VaultConfig
-var SecretsClient secrets.SecretsClient
 
 // EnvConfig is the configuration we get from the environment variables
 type EnvConfig struct {
-	ApiVaultUsername string `mapstructure:"API_VAULT_USERNAME"`
-	ApiVaultPassword string `mapstructure:"API_VAULT_PASSWORD"`
-}
-
-// VaultConfig is the configuration we get from the Vault secrets
-type VaultConfig struct {
 	// Logging
-	LogLevel string `mapstructure:"LOG_LEVEL"`
+	LogLevel string `env:"LOG_LEVEL"`
 
 	// Controller grpc server port
-	ControllerServerPort int `mapstructure:"CONTROLLER_SERVER_PORT"`
+	ControllerServerPort int `env:"CONTROLLER_SERVER_PORT,required"`
 
 	// Database
-	DatabaseUrl string `mapstructure:"DATABASE_URL"`
+	DatabaseUrl string `env:"DATABASE_URL,required"`
 
 	// Observability
-	OtelCollectorEndpoint string `mapstructure:"OTEL_COLLECTOR_ENDPOINT"`
+	OtelCollectorEndpoint string `env:"OTEL_COLLECTOR_ENDPOINT"`
 
 	// Artifact storage (S3-compatible)
-	ArtifactStorageEndpoint        string `mapstructure:"ARTIFACT_STORAGE_ENDPOINT"`
-	ArtifactStorageAccessKeyID     string `mapstructure:"ARTIFACT_STORAGE_ACCESS_KEY_ID"`
-	ArtifactStorageSecretAccessKey string `mapstructure:"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`
-	ArtifactStorageBucket          string `mapstructure:"ARTIFACT_STORAGE_BUCKET"`
-	ArtifactStorageRegion          string `mapstructure:"ARTIFACT_STORAGE_REGION"`
-	ArtifactStorageUseSSL          bool   `mapstructure:"ARTIFACT_STORAGE_USE_SSL"`
+	ArtifactStorageEndpoint        string `env:"ARTIFACT_STORAGE_ENDPOINT"`
+	ArtifactStorageAccessKeyID     string `env:"ARTIFACT_STORAGE_ACCESS_KEY_ID"`
+	ArtifactStorageSecretAccessKey string `env:"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`
+	ArtifactStorageBucket          string `env:"ARTIFACT_STORAGE_BUCKET"`
+	ArtifactStorageRegion          string `env:"ARTIFACT_STORAGE_REGION"`
+	ArtifactStorageUseSSL          bool   `env:"ARTIFACT_STORAGE_USE_SSL"`
 
 	// Artifact signing: an Ed25519 seed (base64) and the ID consumers know its public key by
-	ArtifactSigningKeyID      string `mapstructure:"ARTIFACT_SIGNING_KEY_ID"`
-	ArtifactSigningPrivateKey string `mapstructure:"ARTIFACT_SIGNING_PRIVATE_KEY"`
+	ArtifactSigningKeyID      string `env:"ARTIFACT_SIGNING_KEY_ID"`
+	ArtifactSigningPrivateKey string `env:"ARTIFACT_SIGNING_PRIVATE_KEY"`
 
 	// Runtime workers (see internal/runtimes). Without a kubeconfig or an in-cluster service account,
 	// publishing prepares artifacts but deploys nothing.
-	RuntimeNamespace       string `mapstructure:"RUNTIME_NAMESPACE"`
-	RuntimeImage           string `mapstructure:"RUNTIME_IMAGE"`
-	RuntimeImagePullPolicy string `mapstructure:"RUNTIME_IMAGE_PULL_POLICY"`
+	RuntimeNamespace       string `env:"RUNTIME_NAMESPACE"`
+	RuntimeImage           string `env:"RUNTIME_IMAGE"`
+	RuntimeImagePullPolicy string `env:"RUNTIME_IMAGE_PULL_POLICY"`
 	// Addresses as seen from runtime workers
-	RuntimeNatsURL                 string `mapstructure:"RUNTIME_NATS_URL"`
-	RuntimeOtelCollectorEndpoint   string `mapstructure:"RUNTIME_OTEL_COLLECTOR_ENDPOINT"`
-	RuntimeArtifactStorageEndpoint string `mapstructure:"RUNTIME_ARTIFACT_STORAGE_ENDPOINT"`
+	RuntimeNatsURL                 string `env:"RUNTIME_NATS_URL"`
+	RuntimeOtelCollectorEndpoint   string `env:"RUNTIME_OTEL_COLLECTOR_ENDPOINT"`
+	RuntimeArtifactStorageEndpoint string `env:"RUNTIME_ARTIFACT_STORAGE_ENDPOINT"`
 	// Vault, from which runtime workers resolve connection secrets
-	RuntimeVaultAddress  string `mapstructure:"RUNTIME_VAULT_ADDRESS"`
-	RuntimeVaultUsername string `mapstructure:"RUNTIME_VAULT_USERNAME"`
-	RuntimeVaultPassword string `mapstructure:"RUNTIME_VAULT_PASSWORD"`
+	RuntimeVaultAddress  string `env:"RUNTIME_VAULT_ADDRESS"`
+	RuntimeVaultUsername string `env:"RUNTIME_VAULT_USERNAME"`
+	RuntimeVaultPassword string `env:"RUNTIME_VAULT_PASSWORD"`
 
 	// NATS, for runtime observations
-	NatsURL string `mapstructure:"NATS_URL"`
+	NatsURL string `env:"NATS_URL"`
 
 	// Redis
-	RedisHost     string `mapstructure:"REDIS_HOST"`
-	RedisPort     int    `mapstructure:"REDIS_PORT"`
-	RedisUsername string `mapstructure:"REDIS_USERNAME"`
-	RedisPassword string `mapstructure:"REDIS_PASSWORD"`
+	RedisHost     string `env:"REDIS_HOST"`
+	RedisPort     int    `env:"REDIS_PORT"`
+	RedisUsername string `env:"REDIS_USERNAME"`
+	RedisPassword string `env:"REDIS_PASSWORD"`
 }
 
 func init() {
 	Env = environment.GetFromEnvVar()
-	EnvConf, VaultConf = load(Env)
+	EnvConf = load(Env)
 }
 
-func load(env environment.Env) (envConfig *EnvConfig, vaultConfig *VaultConfig) {
-	var err error
-
-	viper.SetConfigType("env")
-	viper.AutomaticEnv()
-
-	// Vault address from the environment variables
-	vaultAddress := os.Getenv("VAULT_ADDRESS")
-
-	if env == environment.Development {
-		viper.BindEnv("API_VAULT_USERNAME")
-		viper.BindEnv("API_VAULT_PASSWORD")
-
-		// Put the read config into our app config struct
-		if err := viper.Unmarshal(&envConfig); err != nil {
-			panic(err)
-		}
-
-		// In a development setup, we use UserPass auth method to authenticate
-		// with vault, and get a token that way. This token is valid for the
-		// duration of the app.
-		SecretsClient, err = secrets.NewClient(vaultAddress, envConfig.ApiVaultUsername, envConfig.ApiVaultPassword, "")
-		if err != nil {
-			panic(fmt.Sprintf("Could not connect to Vault, %v", err))
-		}
-	} else if env == environment.Production {
-		// In a production setup, Vault is setup to "inject" a token into
-		// the container this application is running on, so we don't need
-		// to authenticate
-		SecretsClient, err = secrets.NewClient(vaultAddress, "", "", secrets.VaultTokenFilePath)
-		if err != nil {
-			panic(fmt.Sprintf("Could not connect to Vault, %v", err))
-		}
-	} else {
+func load(env environment.Env) *EnvConfig {
+	if env != environment.Development && env != environment.Production {
 		panic(fmt.Sprintf("Unknown or empty environment env var: %v", env))
 	}
 
-	// Load secrets from Vault into the VaultConfig struct
-	vaultConfig, err = loadVaultSecrets()
-	if err != nil {
-		panic(fmt.Sprintf("Error loading Vault secrets: %v", err))
+	envConfig := &EnvConfig{}
+	if err := environment.Load(envConfig); err != nil {
+		panic(fmt.Sprintf("Invalid environment variables:\n%v", err))
 	}
 
 	// Print the info banner only for the main process, since fiber http framework
@@ -144,81 +101,40 @@ func load(env environment.Env) (envConfig *EnvConfig, vaultConfig *VaultConfig) 
 		info := environment.BuildInfo{
 			ServiceName: "Controller",
 			Version:     BuildVersion,
-			LogLevel:    vaultConfig.LogLevel,
+			LogLevel:    envConfig.LogLevel,
 			CommitHash:  BuildCommit,
 			BuildTime:   BuildTime,
 			Dirty:       BuildDirty,
 			Creator:     BuildCreator,
 			ExtraFields: map[string]any{
-				"Vault Address": vaultAddress,
-				"Server Port":   vaultConfig.ControllerServerPort,
+				"Server Port": envConfig.ControllerServerPort,
 			},
 		}
 		fmt.Println(environment.PrintInfoBanner(info))
 	}
 
 	// Initialize the DB client
-	err = initDbClient(vaultConfig.DatabaseUrl)
+	err := initDbClient(envConfig.DatabaseUrl)
 	if err != nil {
 		panic(fmt.Sprintf("Error initializing database client: %v", err))
 	}
 
 	// Initialize the artifact storage client
-	err = initArtifactStore(vaultConfig)
+	err = initArtifactStore(envConfig)
 	if err != nil {
 		panic(fmt.Sprintf("Error initializing artifact storage: %v", err))
 	}
 
 	// Initialize the artifact signer
-	err = initArtifactSigner(vaultConfig.ArtifactSigningKeyID, vaultConfig.ArtifactSigningPrivateKey)
+	err = initArtifactSigner(envConfig.ArtifactSigningKeyID, envConfig.ArtifactSigningPrivateKey)
 	if err != nil {
 		panic(fmt.Sprintf("Error initializing artifact signing: %v", err))
 	}
 
 	// Setup logging
-	zerolog.SetGlobalLevel(observability.LogLevel(vaultConfig.LogLevel).Level())
+	zerolog.SetGlobalLevel(observability.LogLevel(envConfig.LogLevel).Level())
 
-	return
-}
-
-func loadVaultSecrets() (*VaultConfig, error) {
-	// Retrieve the secrets from Vault
-	secrets, err := SecretsClient.ReadKeyValue(context.Background(), "config/controller")
-	if err != nil {
-		return nil, fmt.Errorf("failed to retrieve secrets from Vault: %w", err)
-	}
-
-	// Safely assign each value, with a fallback to empty string or handle nil cases
-	vaultConfig := &VaultConfig{
-		LogLevel:                       SecretsClient.GetStringFromMap(secrets, "LOG_LEVEL"),
-		ControllerServerPort:           SecretsClient.GetIntFromMap(secrets, "CONTROLLER_SERVER_PORT"),
-		DatabaseUrl:                    SecretsClient.GetStringFromMap(secrets, "DATABASE_URL"),
-		OtelCollectorEndpoint:          SecretsClient.GetStringFromMap(secrets, "OTEL_COLLECTOR_ENDPOINT"),
-		ArtifactStorageEndpoint:        SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_ENDPOINT"),
-		ArtifactStorageAccessKeyID:     SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_ACCESS_KEY_ID"),
-		ArtifactStorageSecretAccessKey: SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_SECRET_ACCESS_KEY"),
-		ArtifactStorageBucket:          SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_BUCKET"),
-		ArtifactStorageRegion:          SecretsClient.GetStringFromMap(secrets, "ARTIFACT_STORAGE_REGION"),
-		ArtifactStorageUseSSL:          SecretsClient.GetBoolFromMap(secrets, "ARTIFACT_STORAGE_USE_SSL"),
-		ArtifactSigningKeyID:           SecretsClient.GetStringFromMap(secrets, "ARTIFACT_SIGNING_KEY_ID"),
-		ArtifactSigningPrivateKey:      SecretsClient.GetStringFromMap(secrets, "ARTIFACT_SIGNING_PRIVATE_KEY"),
-		RuntimeNamespace:               SecretsClient.GetStringFromMap(secrets, "RUNTIME_NAMESPACE"),
-		RuntimeImage:                   SecretsClient.GetStringFromMap(secrets, "RUNTIME_IMAGE"),
-		RuntimeImagePullPolicy:         SecretsClient.GetStringFromMap(secrets, "RUNTIME_IMAGE_PULL_POLICY"),
-		RuntimeNatsURL:                 SecretsClient.GetStringFromMap(secrets, "RUNTIME_NATS_URL"),
-		RuntimeOtelCollectorEndpoint:   SecretsClient.GetStringFromMap(secrets, "RUNTIME_OTEL_COLLECTOR_ENDPOINT"),
-		RuntimeArtifactStorageEndpoint: SecretsClient.GetStringFromMap(secrets, "RUNTIME_ARTIFACT_STORAGE_ENDPOINT"),
-		RuntimeVaultAddress:            SecretsClient.GetStringFromMap(secrets, "RUNTIME_VAULT_ADDRESS"),
-		RuntimeVaultUsername:           SecretsClient.GetStringFromMap(secrets, "RUNTIME_VAULT_USERNAME"),
-		RuntimeVaultPassword:           SecretsClient.GetStringFromMap(secrets, "RUNTIME_VAULT_PASSWORD"),
-		NatsURL:                        SecretsClient.GetStringFromMap(secrets, "NATS_URL"),
-		RedisHost:                      SecretsClient.GetStringFromMap(secrets, "REDIS_HOST"),
-		RedisPort:                      SecretsClient.GetIntFromMap(secrets, "REDIS_PORT"),
-		RedisUsername:                  SecretsClient.GetStringFromMap(secrets, "REDIS_USERNAME"),
-		RedisPassword:                  SecretsClient.GetStringFromMap(secrets, "REDIS_PASSWORD"),
-	}
-
-	return vaultConfig, nil
+	return envConfig
 }
 
 func initDbClient(databaseUrl string) error {
@@ -242,17 +158,17 @@ func initDbClient(databaseUrl string) error {
 	return nil
 }
 
-func initArtifactStore(vaultConfig *VaultConfig) error {
+func initArtifactStore(envConfig *EnvConfig) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	store, err := artifacts.NewS3Store(ctx, artifacts.S3Config{
-		Endpoint:        vaultConfig.ArtifactStorageEndpoint,
-		AccessKeyID:     vaultConfig.ArtifactStorageAccessKeyID,
-		SecretAccessKey: vaultConfig.ArtifactStorageSecretAccessKey,
-		Bucket:          vaultConfig.ArtifactStorageBucket,
-		Region:          vaultConfig.ArtifactStorageRegion,
-		UseSSL:          vaultConfig.ArtifactStorageUseSSL,
+		Endpoint:        envConfig.ArtifactStorageEndpoint,
+		AccessKeyID:     envConfig.ArtifactStorageAccessKeyID,
+		SecretAccessKey: envConfig.ArtifactStorageSecretAccessKey,
+		Bucket:          envConfig.ArtifactStorageBucket,
+		Region:          envConfig.ArtifactStorageRegion,
+		UseSSL:          envConfig.ArtifactStorageUseSSL,
 	})
 	if err != nil {
 		return err

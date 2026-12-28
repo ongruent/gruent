@@ -63,7 +63,7 @@
       "options": {
         "context": "{workspaceRoot}",
         "cwd": "{workspaceRoot}",
-        "file": "services/controller/deploy/development/Dockerfile",
+        "file": "services/controller/deploy/production/Dockerfile",
         "push": false,
         "load": true
       },
@@ -73,7 +73,7 @@
             "gruent-controller:local"
           ],
           "platforms": [],
-          "file": "services/controller/deploy/development/Dockerfile"
+          "file": "services/controller/deploy/production/Dockerfile"
         },
         "staging": {
           "tags": [

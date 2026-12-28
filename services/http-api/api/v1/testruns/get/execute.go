@@ -21,7 +21,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		attribute.String("request.Input.RunId", request.Input.RunId),
 	)
 
-	client, err := e2eservice.New(config.VaultConf.E2EGrpcServiceUrl)
+	client, err := e2eservice.New(config.EnvConf.E2EGrpcServiceUrl)
 	if err != nil {
 		if errors.Is(err, e2eservice.ErrDisabled) {
 			return nil, fiber.NewError(fiber.StatusServiceUnavailable, "channel testing is unavailable: test service is not configured")

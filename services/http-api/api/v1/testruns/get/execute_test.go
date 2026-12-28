@@ -32,12 +32,12 @@ func setupRunner(t *testing.T, run *testrunner.Run) {
 	server := grpc.NewServer()
 	testrunner.RegisterTestRunnerServiceServer(server, &localRunner{run: run})
 	go server.Serve(listener)
-	oldConfig := config.VaultConf
-	config.VaultConf = &config.VaultConfig{E2EGrpcServiceUrl: listener.Addr().String()}
+	oldConfig := config.EnvConf
+	config.EnvConf = &config.EnvConfig{E2EGrpcServiceUrl: listener.Addr().String()}
 	t.Cleanup(func() {
 		server.Stop()
 		listener.Close()
-		config.VaultConf = oldConfig
+		config.EnvConf = oldConfig
 	})
 }
 

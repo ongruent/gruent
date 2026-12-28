@@ -21,7 +21,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 	)
 
 	// Create a new invite token
-	token, err := gruenthttputil.GenerateInvitationToken(request.Input.OrgId, request.Actor.Id, request.Input.Email, config.VaultConf.JwtSecret)
+	token, err := gruenthttputil.GenerateInvitationToken(request.Input.OrgId, request.Actor.Id, request.Input.Email, config.EnvConf.JwtSecret)
 	if err != nil {
 		request.Span.SetAttributes(
 			attribute.String("error.type", "invite_generation"),
