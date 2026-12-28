@@ -34,13 +34,13 @@ const Footer = async () => {
                 </Link>
               </li>
               <li>
-                <Link href="https://x.com/gruent_com" target="_blank" aria-label="X">
+                <Link href="https://x.com/ongruent" target="_blank" aria-label="X">
                   <RemixIcon icon={riTwitterXFill} />
                 </Link>
               </li>
               <li>
                 <Link
-                  href="https://bsky.app/profile/gruent.bsky.social"
+                  href="https://bsky.app/profile/ongruent.bsky.social"
                   target="_blank"
                   aria-label="Bluesky"
                 >
@@ -62,7 +62,7 @@ const Footer = async () => {
                 </Link>
               </li>
               <li>
-                <Link href="https://youtube.com/@gruent" target="_blank" aria-label="YouTube">
+                <Link href="https://youtube.com/@ongruent" target="_blank" aria-label="YouTube">
                   <RemixIcon icon={riYoutubeFill} />
                 </Link>
               </li>

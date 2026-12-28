@@ -4,11 +4,15 @@ import { APP_URL, DISCORD_URL, GITHUB_URL } from '@gruent/libs/frontend/util/sit
 import { cn } from 'cn'
 import { Metadata } from 'next'
 import type { ReactNode } from 'react'
+import AiExamples from '../components/AiExamples'
 import ExampleChannel from '../components/ExampleChannel'
+import { ChannelPanel, ConnectionPanel, ModelPanel } from '../components/ProductPanels'
+import RunsCalculator from '../components/RunsCalculator'
+import RunTimeline from '../components/RunTimeline'
 
 const title = 'Gruent | Connect two systems without building a third'
 const description =
-  'Gruent is an open-source platform for building integrations visually. Draw the steps, write code where you need it, and run it in the cloud or on your own servers.'
+  'Gruent is an open-core platform for building backend software visually. Security, scaling and monitoring are built in, and you pay for resources instead of runs.'
 
 export const metadata: Metadata = {
   title,
@@ -22,50 +26,50 @@ export const metadata: Metadata = {
   },
 }
 
-const COMPARISON = [
+/** What people usually have to learn and set up, and what a channel does without it. */
+const DEFAULTS = [
   {
-    topic: 'Getting started',
-    workflow: 'Connect your accounts and go',
-    custom: 'Set up a project, a server and a deployment',
-    gruent: 'Draw the steps and publish',
+    name: 'Security',
+    usual: 'Normally you’d set up a secret store, safe queries and log filtering.',
+    gruent:
+      'Passwords stay in a vault. Values reach your database as parameters, never as SQL. Fields you mark as sensitive are redacted from logs.',
   },
   {
-    topic: 'When the logic gets odd',
-    workflow: 'Work around what the tool allows',
-    custom: 'Write whatever you like',
-    gruent: 'Write code for that one step',
+    name: 'Scalability',
+    usual: 'Normally you’d work out limits and what to do with the overflow.',
+    gruent:
+      'Choose how many runs can happen at once. When a spike goes past that, extra requests are told to try again later, so the channel stays up.',
   },
   {
-    topic: 'When something breaks',
-    workflow: 'Check the run history',
-    custom: 'Hope you added enough logging',
-    gruent: 'Open the trace and logs for that run',
+    name: 'Performance',
+    usual: 'Normally you’d keep servers warm and write your own load tests.',
+    gruent:
+      'Each channel has its own worker, already running when work arrives. Load testing is built in, so you can check before you ship.',
   },
   {
-    topic: 'As usage grows',
-    workflow: 'Hosted plans often charge by the run',
-    custom: 'Pay for servers and the time to run them',
-    gruent: 'Use our cloud, or self-host with no per-run fee',
+    name: 'Availability',
+    usual: 'Normally you’d write restart rules and time your deploys.',
+    gruent:
+      'A worker that crashes is started again. When you publish a new version, runs already in progress get to finish.',
+  },
+  {
+    name: 'Monitoring',
+    usual: 'Normally you’d collect logs and add tracing to your code.',
+    gruent: 'Every run has its own trace and logs. Open one to see which step failed and why.',
   },
 ]
 
-const AI_TASKS = [
-  {
-    ask: '“When an order is paid, create an invoice in QuickBooks.”',
-    result: 'A channel, with its steps already connected',
-  },
-  {
-    ask: '“Here are the docs for our supplier’s API.”',
-    result: 'Models for the data it sends, and a connection to it',
-  },
-  {
-    ask: '“I need a step that talks to our label printer.”',
-    result: 'A custom step you can reuse in any channel',
-  },
-  {
-    ask: '“Group these line items by tax rate.”',
-    result: 'A script step in JavaScript or Python',
-  },
+const GOOD_FITS = [
+  'APIs that check, reshape and store data',
+  'Keeping two or more systems in sync',
+  'Reacting to events, messages and sensors',
+  'Jobs that run on a schedule',
+]
+
+const POOR_FITS = [
+  'Game engines and graphics',
+  'Drivers and other low-level code',
+  'Your product’s own interface',
 ]
 
 /** The input schedules a channel test can run, as rate over time. */
@@ -74,25 +78,6 @@ const TEST_SCHEDULES = [
   { name: 'Linear', d: 'M0 48 L96 8' },
   { name: 'Slow start', d: 'M0 48 Q48 48 96 8' },
   { name: 'Fast start', d: 'M0 48 Q48 8 96 8' },
-]
-
-const SAFEGUARDS = [
-  {
-    name: 'Mistakes show up before you publish',
-    text: 'You describe your data once as a model. Gruent checks every step against it and points to the field that doesn’t fit.',
-  },
-  {
-    name: 'Every run leaves a trace',
-    text: 'See which steps ran, what they logged and where one failed. Fields you mark as sensitive are redacted.',
-  },
-  {
-    name: 'Channels stay out of each other’s way',
-    text: 'Each published channel runs in its own worker, with its own memory and concurrency limits.',
-  },
-  {
-    name: 'Secrets stay secret',
-    text: 'Passwords and keys live in a vault. Channels refer to them by name and never store the value.',
-  },
 ]
 
 const Section = ({ children, className }: { children: ReactNode; className?: string }) => (
@@ -116,8 +101,9 @@ const HomePage = () => {
             Connect two systems without building a third
           </h1>
           <p className="mt-6 max-w-2xl text-lg text-pretty text-muted-foreground sm:text-xl">
-            Gruent is an open-source platform for building integrations visually. Draw the steps,
-            write code where you need it, and run it in our cloud or on your own servers.
+            Gruent is an open-core platform for building backend software visually. Draw the
+            steps, write code where you need it, and get security, scaling and monitoring without
+            setting them up.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Button size="lg" asChild>
@@ -138,80 +124,103 @@ const HomePage = () => {
       </section>
 
       <Section className="border-t bg-sidebar">
-        <SectionHeading>Some ideas don’t need to become a whole product</SectionHeading>
-        <p className="mt-5 max-w-2xl text-lg text-pretty text-muted-foreground">
-          Sometimes you just want QuickBooks to know about your orders. Workflow tools get you there
-          quickly until you outgrow them. Custom code can do anything, once you’ve built and
-          deployed it. Gruent sits between the two.
-        </p>
-        <div role="table" aria-label="Ways to build an integration" className="mt-12">
-          <div
-            role="row"
-            className="hidden border-b pb-3 text-sm font-medium md:grid md:grid-cols-4 md:gap-8"
-          >
-            <span role="columnheader">
-              <span className="sr-only">Topic</span>
-            </span>
-            <span role="columnheader">Workflow tools</span>
-            <span role="columnheader">Custom code</span>
-            <span role="columnheader">Gruent</span>
-          </div>
-          {COMPARISON.map(({ topic, workflow, custom, gruent }) => (
-            <div
-              key={topic}
-              role="row"
-              className="grid gap-3 border-b py-6 md:grid-cols-4 md:gap-8 md:py-5"
-            >
-              <span role="rowheader" className="font-medium">
-                {topic}
-              </span>
-              <span role="cell" className="text-muted-foreground">
-                <span className="block text-sm md:hidden">Workflow tools</span>
-                {workflow}
-              </span>
-              <span role="cell" className="text-muted-foreground">
-                <span className="block text-sm md:hidden">Custom code</span>
-                {custom}
-              </span>
-              <span role="cell" className="font-medium">
-                <span className="block text-sm font-normal text-muted-foreground md:hidden">
-                  Gruent
-                </span>
-                {gruent}
-              </span>
+        <SectionHeading>Connecting with clarity</SectionHeading>
+        <div className="mt-12 grid gap-12 md:grid-cols-3 md:gap-8">
+          <div className="flex flex-col">
+            <div className="md:h-60">
+              <ConnectionPanel />
             </div>
-          ))}
+            <h3 className="mt-6 text-2xl font-bold">Connections</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              A connection is a system you work with, such as a database, API, message queue, or a physical device.
+              Set it up once and use it in any channel.
+            </p>
+          </div>
+          <div className="flex flex-col">
+            <div className="md:h-60">
+              <ModelPanel />
+            </div>
+            <h3 className="mt-6 text-2xl font-bold">Models</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              A model describes your data: its fields, their types and which ones are sensitive.
+              Gruent uses it to catch mistakes before you publish.
+            </p>
+          </div>
+          <div className="flex flex-col">
+            <div className="md:h-60">
+              <ChannelPanel />
+            </div>
+            <h3 className="mt-6 text-2xl font-bold">Channels</h3>
+            <p className="mt-2 text-pretty text-muted-foreground">
+              A channel is what happens to the data. Select a trigger and set up steps to check,
+              modify, and use the inputs like a program would. Publish it and it’s live.
+            </p>
+          </div>
         </div>
       </Section>
 
       <Section className="border-t">
-        <div className="grid gap-12 lg:grid-cols-[2fr_3fr] lg:gap-16">
-          <div>
-            <SectionHeading>Say what you need, then edit what you get</SectionHeading>
-            <p className="mt-5 text-lg text-pretty text-muted-foreground">
-              We’re building AI into every part of Gruent. It writes ordinary channels, models and
-              steps, so you can open them, change them and see how they work.
-            </p>
-          </div>
-          <ul className="flex flex-col gap-4">
-            {AI_TASKS.map(({ ask, result }) => (
-              <li key={ask} className="rounded-xl border p-5 sm:p-6">
-                <p className="text-lg font-medium text-pretty text-foreground">{ask}</p>
-                <p className="mt-1 text-muted-foreground">{result}</p>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <SectionHeading>The hard parts of a backend, already done</SectionHeading>
+        <p className="mt-5 max-w-2xl text-lg text-pretty text-muted-foreground">
+          Running software in production usually takes years of specialist knowledge. In Gruent,
+          these are the defaults for every channel.
+        </p>
+        <dl className="mt-12 border-t">
+          {DEFAULTS.map(({ name, usual, gruent }) => (
+            <div
+              key={name}
+              className="grid gap-x-8 gap-y-2 border-b py-7 md:grid-cols-[2fr_5fr] lg:gap-x-16"
+            >
+              <dt className="font-title text-2xl font-bold">{name}</dt>
+              <dd>
+                <p className="text-lg text-pretty text-foreground">{gruent}</p>
+                <p className="mt-2 text-muted-foreground">{usual}</p>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </Section>
 
-      <Section className="border-t bg-sidebar">
-        <SectionHeading>Ready for real traffic</SectionHeading>
-        <div className="mt-12 grid gap-12 lg:grid-cols-2 lg:gap-16">
+      <section className="bg-primary py-20 text-primary-foreground sm:py-28">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            Pay for resources, not runs
+          </h2>
+          <p className="mt-5 max-w-2xl text-lg text-pretty text-gray-300">
+            Workflow tools often charge by how much your automations run. With Gruent, you choose
+            how much memory a channel gets and how many runs it can handle at once. How often it
+            runs is up to you.
+          </p>
+          <div className="mt-12">
+            <RunsCalculator />
+          </div>
+          <p className="mt-6 max-w-2xl text-sm text-pretty text-gray-300">
+            Bigger data or slower steps may need more memory or more runs at once. Cloud prices
+            aren’t set yet. If you host Gruent yourself, you only pay for your own servers.
+          </p>
+        </div>
+      </section>
+
+      <Section className="bg-sidebar">
+        <SectionHeading>Built for speed, not just background jobs</SectionHeading>
+        <p className="mt-5 max-w-2xl text-lg text-pretty text-muted-foreground">
+          Gruent is designed to sit in the middle of live systems. Run it on your own network, close
+          to your machines and databases, and it can take part in realtime work too.
+        </p>
+        <div className="mt-12 grid gap-6 lg:grid-cols-2">
+          <div className="rounded-xl border bg-card p-6 sm:p-8">
+            <h3 className="text-xl font-bold">Runs don’t wait in line</h3>
+            <p className="mt-2 mb-8 text-pretty text-muted-foreground">
+              A channel handles many runs at the same time, and branches within a run work side by
+              side. One slow step doesn’t hold up everything else.
+            </p>
+            <RunTimeline />
+          </div>
           <div className="rounded-xl border bg-card p-6 sm:p-8">
             <h3 className="text-xl font-bold">Test at the rate you expect</h3>
             <p className="mt-2 text-pretty text-muted-foreground">
-              Send a channel a burst of generated inputs and choose how the traffic builds. You get
-              a saved report of what was accepted, what was rejected and how long it took.
+              Send a channel generated traffic and choose how it builds. The report shows what was
+              accepted, what was rejected and how long it took.
             </p>
             <div className="mt-8 grid grid-cols-2 gap-x-8 gap-y-7">
               {TEST_SCHEDULES.map(({ name, d }) => (
@@ -229,14 +238,45 @@ const HomePage = () => {
               ))}
             </div>
           </div>
-          <dl className="flex flex-col justify-between gap-8">
-            {SAFEGUARDS.map(({ name, text }) => (
-              <div key={name}>
-                <dt className="text-lg font-semibold">{name}</dt>
-                <dd className="mt-1 text-pretty text-muted-foreground">{text}</dd>
-              </div>
-            ))}
-          </dl>
+        </div>
+      </Section>
+
+      <Section className="border-t">
+        <SectionHeading>Say what you need, then edit what you get</SectionHeading>
+        <p className="mt-5 mb-12 max-w-2xl text-lg text-pretty text-muted-foreground">
+          We’re building AI into every part of Gruent. It writes ordinary channels, models and
+          steps, so you can open them, change them and see how they work.
+        </p>
+        <AiExamples />
+      </Section>
+
+      <Section className="border-t bg-sidebar">
+        <div className="grid gap-12 lg:grid-cols-2 lg:gap-16">
+          <div>
+            <SectionHeading>Some ideas don’t need to become a whole product</SectionHeading>
+            <p className="mt-5 text-lg text-pretty text-muted-foreground">
+              Integrations often become their own product with a dedicated team. Gruent exists to offload that burden so your team can focus on your mission instead of supporting software.
+            </p>
+          </div>
+          <div className="grid gap-10 sm:grid-cols-2">
+            <div>
+              <h3 className="text-xl font-bold">Build it with Gruent</h3>
+              <ul className="mt-4 flex flex-col gap-3">
+                {GOOD_FITS.map((fit) => (
+                  <li key={fit}>{fit}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-xl font-bold">Write it yourself</h3>
+              <ul className="mt-4 flex flex-col gap-3 text-muted-foreground">
+                {POOR_FITS.map((fit) => (
+                  <li key={fit}>{fit}</li>
+                ))}
+              </ul>
+              <p className="mt-4 text-pretty">Then use Gruent to connect it to everything else.</p>
+            </div>
+          </div>
         </div>
       </Section>
 
