@@ -46,6 +46,14 @@ The kind node is attached to the `gruent_network` Docker network shared with the
 
 Run `pnpm nx check platform` with the backend profile started to verify all three connections.
 
+## Blog posts and docs
+
+The site's posts and docs are files in `apps/site/content`. Edit them with [Keystatic](https://keystatic.com) at http://localhost:8001/keystatic while the site runs in development. The editor isn't part of production builds.
+
+- Saving changes the files in your checkout. Commit and deploy them to publish.
+- Drafts and unfinished articles open in development, but not on the live site. This repo is public, so anything you push can be read on GitHub, even a draft.
+- A new docs article appears on the live site once it's added to a section in **Menu**.
+
 ## Wiki & documentation
 
 All technical and business documentation resides in [our Notion workspace](https://www.notion.so/gruent)! This includes:

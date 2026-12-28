@@ -1,5 +1,5 @@
-import { sampleSource } from './sampleSource'
+import { contentSource } from './contentSource'
 import type { BlogSource } from './types'
 
-/** Where the posts come from. Replace this with the real content system once it's ready. */
-export const blogSource: BlogSource = sampleSource
+/** Where the posts come from. */
+export const blogSource: BlogSource = contentSource

@@ -1,0 +1,52 @@
+---
+title: Run Gruent on your computer
+summary: Start the whole platform locally with one command.
+isPlanned: false
+---
+## Before you start
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/), [kind](https://kind.sigs.k8s.io/) and [pnpm](https://pnpm.io/installation). Channels run on a small Kubernetes cluster that kind creates for you.
+
+## Start the platform
+
+Get the code and install its packages:
+
+``` {% title="Terminal" %}
+git clone https://github.com/ongruent/gruent.git
+cd gruent
+pnpm install
+```
+
+Then start everything:
+
+``` {% title="Terminal" %}
+pnpm nx start platform
+```
+
+When it finishes, open the hub at `http://localhost:4200`.
+
+## Start only part of it
+
+Add `--profile` if you don’t need everything.
+
+{% table %}
+- Profile
+- What it starts
+---
+- `backend`
+- The cluster, the API and the services they need
+---
+- `frontend`
+- The hub and this website
+---
+- `e2e`
+- The backend and the channel testing service
+{% /table %}
+
+## Stop it
+
+``` {% title="Terminal" %}
+pnpm nx stop platform
+```
+
+This deletes the local cluster but keeps your data.

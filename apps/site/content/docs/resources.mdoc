@@ -1,0 +1,33 @@
+---
+title: Memory and runs at once
+summary: Choose what a channel gets and what happens when it’s full.
+isPlanned: false
+---
+Every channel has its own worker. You choose how much memory it gets and how many runs it can handle at once.
+
+{% table %}
+- Setting
+- Lowest
+- Highest
+---
+- Memory
+- 64 MiB
+- 16,384 MiB
+---
+- Runs at once
+- 1
+- 1,000
+{% /table %}
+
+## Choose a limit
+
+Multiply the runs that start each second by how many seconds each one takes. For example, 50 runs a second that take 0.25 seconds each means about 13 at once. Add some room for spikes.
+
+## When a channel is full
+
+- Web requests get a `429` reply, so the caller can try again.
+- Timers skip that run and try again at the next scheduled time.
+
+## Change the settings
+
+Change either setting in the channel’s options, then publish it again. Runs already in progress get 30 seconds to finish.

@@ -1,0 +1,26 @@
+---
+title: Models
+summary: Describe your data so mistakes are caught early.
+isPlanned: false
+---
+A model describes your data: its fields, what type each one is, and which ones are required.
+
+{% panel panel="model" /%}
+
+## What models are for
+
+### Catching mistakes
+
+Gruent checks your steps against the model before you publish. If a step uses a field that isn’t in the model, publishing stops and tells you which one.
+
+### Hiding sensitive data
+
+Mark a field as sensitive and its value is removed before the data is written to your logs.
+
+## Use a field in a step
+
+Refer to a field with `{{input.field}}`. Use dots for fields inside other fields:
+
+``` {% title="Example" %}
+{{input.customer.email}}
+```

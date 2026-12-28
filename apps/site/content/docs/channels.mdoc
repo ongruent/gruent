@@ -1,0 +1,42 @@
+---
+title: Channels
+summary: How steps connect, and what happens when a channel runs.
+isPlanned: false
+---
+A channel is what happens to your data. Something starts it, then each step checks the data, changes it or sends it somewhere.
+
+## Kinds of steps
+
+{% table %}
+- Kind
+- What it does
+- Example
+---
+- Source
+- Starts the channel
+- A web request or a timer
+---
+- Conditional
+- Sends data down one of two paths
+- Is the total above 0?
+---
+- Processing
+- Changes the data
+- Turn an order into an invoice
+---
+- Action
+- Does something with the data
+- Save it to a database
+{% /table %}
+
+## Runs
+
+Each time a channel starts, that’s a run. The hub calls these executions. A channel can handle many runs at the same time, up to [the limit you set](/docs/resources).
+
+## Branches
+
+You can connect a step to more than one other step. The branches run side by side. A conditional step has two outputs, `success` and `failure`, and only one of them gets the data.
+
+## When a step fails
+
+The rest of that run stops. Other runs carry on as normal.

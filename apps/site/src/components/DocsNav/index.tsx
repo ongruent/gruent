@@ -5,8 +5,8 @@ import type { DocSection } from '../../lib/docs/types'
 /** Every article by section, with the open one marked. */
 const DocsNav = ({ sections, current }: { sections: DocSection[]; current: string }) => (
   <nav aria-label="Docs" className="flex flex-col gap-7 text-sm">
-    {sections.map(({ id, title, articles }) => (
-      <div key={id}>
+    {sections.map(({ title, articles }) => (
+      <div key={title}>
         <p className="px-3 font-semibold text-foreground">{title}</p>
         <ul className="mt-1.5 flex flex-col">
           {articles.map((article) => (
