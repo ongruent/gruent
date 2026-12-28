@@ -1,0 +1,36 @@
+---
+title: Build your first channel
+summary: Make a channel that runs on a timer, publish it and see each run.
+isPlanned: false
+---
+This channel has two steps: a timer that starts it, and a log that records each run. It doesn’t need any connections, so it’s a quick way to see how everything works.
+
+## Add the steps
+
+1. Create a channel and open it in the editor.
+1. Add a **Timer** source.
+1. Add a **Log** action and connect the timer to it.
+
+## Set the timer
+
+Timers use cron expressions. This one runs every minute:
+
+``` {% title="Timer schedule" %}
+* * * * *
+```
+
+## Publish it
+
+Turn on **Publish**. Gruent checks the channel, then starts a worker for it. When its status says **Published**, it’s live.
+
+## Look at the runs
+
+Wait a minute, then open the channel’s executions. Each run is listed with its status and logs.
+
+{% callout %}
+The channel keeps running until you turn off **Publish**.
+{% /callout %}
+
+## Next
+
+Try [replacing an API](/docs/replace-an-api) with a channel that answers web requests.

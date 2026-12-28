@@ -227,7 +227,7 @@ const AttributeRow: FC<{
           <div className="flex items-center relative">
             <GripVerticalIcon
               size="1em"
-              className="-ml-5 mr-1 mt-2 transition cursor-grab text-gray-500 hover:text-gray-600 dark:hover:text-gray-400"
+              className="-ml-5 mr-1 mt-2 transition cursor-grab text-muted-foreground hover:text-foreground"
             />
             <XIcon
               size="1em"
@@ -313,7 +313,7 @@ const AttributeRow: FC<{
             </Field>
           )}
           <span
-            className="mt-1 flex items-center transition text-gray-500 dark:text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 text-sm select-none cursor-pointer"
+            className="mt-1 flex items-center transition text-muted-foreground hover:text-foreground text-sm select-none cursor-pointer"
             onClick={() => setShowAttributeOptions(!showAttributeOptions)}
           >
             Options

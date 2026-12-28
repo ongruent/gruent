@@ -1,9 +1,9 @@
 import { getHeadings, toPlainText } from '../content/blocks'
-import { sampleSource } from './sampleSource'
+import { contentSource } from './contentSource'
 import type { DocsSource } from './types'
 
-/** Where the docs come from. Replace this with the real content system once it's ready. */
-export const docsSource: DocsSource = sampleSource
+/** Where the docs come from. */
+export const docsSource: DocsSource = contentSource
 
 export type SearchEntry = {
   slug: string
@@ -19,7 +19,8 @@ export const getSearchEntries = async (): Promise<SearchEntry[]> => {
   const sections = await docsSource.getSections()
   const entries = await Promise.all(
     sections.flatMap((section) =>
-      section.articles.map(async ({ slug, title, summary }) => {
+      section.articles.map(async ({ slug, title, summary, isPlanned }) => {
+        if (isPlanned) return null
         const article = await docsSource.getArticle(slug)
         if (!article) return null
         return {

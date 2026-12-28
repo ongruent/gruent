@@ -90,7 +90,7 @@ const EditMemberPermissionsModal: FC<Props> = ({
       acceptText="Update"
     >
       <h2>Edit member&apos;s permission set</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Change a team member&apos;s permission set.</small>
       </p>
       <div className="relative">

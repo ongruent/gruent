@@ -21,6 +21,8 @@ export type Post = PostSummary & { blocks: ContentBlock[] }
 export type BlogSource = {
   /** Every published post, newest first */
   getPosts: () => Promise<PostSummary[]>
+  /** Every post that can be opened, which includes drafts in development */
+  getSlugs: () => Promise<string[]>
   /** A post with its content, or null if it doesn't exist or isn't published */
   getPost: (slug: string) => Promise<Post | null>
 }

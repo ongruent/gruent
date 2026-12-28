@@ -180,7 +180,7 @@ const UpdateSpacePermissionSetModal: FC<Props> = ({
       acceptText="Update"
     >
       <h2>Update space permission set</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Edit the details for a team member permission set.</small>
       </p>
       <div className="relative">

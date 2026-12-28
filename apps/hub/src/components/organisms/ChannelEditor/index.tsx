@@ -267,7 +267,7 @@ const ChannelEditorCanvas: FC<Props> = ({ hooks, toolbar }) => {
             variant={BackgroundVariant.Dots}
             gap={GRID_SIZE}
             size={1.5}
-            color={userTheme === 'dark' ? '#2e2e30' : '#dbdbde'}
+            color={userTheme === 'dark' ? '#35302e' : '#d9d5ca'}
           />
         )}
       </ReactFlow>

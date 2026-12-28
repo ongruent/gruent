@@ -44,7 +44,7 @@ const ImportModelPage = async ({ params }) => {
   return (
     <>
       <h1>Import Model</h1>
-      <p className="text-gray-500 text-sm">
+      <p className="text-muted-foreground text-sm">
         Paste an import object (from a model details page) to create a new model.
       </p>
       <ModelImportForm orgId={orgId} spaceId={spaceId} />

@@ -1,0 +1,42 @@
+---
+title: Replace an API
+summary: Check an order, save it to Postgres and reply.
+isPlanned: false
+---
+A lot of APIs do the same thing: check some data, save it and reply. This channel does that for new orders. Select a step to see what it does, or run the example.
+
+{% exampleChannel channelId="api" /%}
+
+## What you need
+
+- A [connection](/docs/connections) to your Postgres database
+- A [model](/docs/models) for the order
+
+## Accept the request
+
+Add an **HTTP** source and choose `POST`. This gives the channel its own URL. Leave the response mode on `sync` so the caller waits for a reply.
+
+## Check the data
+
+Add an **Existence** step and choose the email field. Orders with an email go to `success`, and the rest go to `failure`.
+
+## Save the order
+
+Connect `success` to a **Relational database** step and write the SQL:
+
+``` {% title="Statement" %}
+INSERT INTO orders (id, total, email)
+VALUES (
+  {{input.id}},
+  {{input.total}},
+  {{input.customer.email}}
+)
+```
+
+{% callout %}
+Don’t put quotes around the fields. Gruent sends the values separately from the SQL, so they can’t change what it does.
+{% /callout %}
+
+## Send the reply
+
+Add an **HTTP response** step after each path: `201` when the order is saved, and `400` when the email is missing. Then publish the channel and send it an order.

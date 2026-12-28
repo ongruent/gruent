@@ -131,7 +131,7 @@ const CreateConnectionModal: FC<Props> = ({ orgId, spaceId, onClose, onSubmit })
       onClose={onClose}
     >
       <h2>Create a connection</h2>
-      <p className="text-gray-500 mb-2">
+      <p className="text-muted-foreground mb-2">
         <small>Create a connection to use in the channel editor.</small>
       </p>
       <div className="relative">

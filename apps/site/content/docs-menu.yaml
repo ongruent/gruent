@@ -1,0 +1,32 @@
+sections:
+  - title: Start here
+    description: Learn the basics and get something running.
+    articles:
+      - what-is-gruent
+      - your-first-channel
+      - run-locally
+  - title: Core concepts
+    description: The pieces every project is made of.
+    articles:
+      - connections
+      - models
+      - channels
+      - secrets
+  - title: Guides
+    description: Complete examples you can copy and change.
+    articles:
+      - replace-an-api
+      - sync-two-apps
+      - react-in-real-time
+  - title: Running channels
+    description: Get ready for real traffic and see what’s going on.
+    articles:
+      - resources
+      - testing
+      - monitoring
+  - title: Reference
+    description: The details, for when you need to look something up.
+    articles:
+      - http-replies
+      - steps
+      - api

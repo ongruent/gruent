@@ -20,7 +20,10 @@
         "name": "next"
       }
     ],
-    "strictNullChecks": true
+    "strictNullChecks": true,
+    "module": "esnext",
+    // Keystatic's types need this
+    "moduleResolution": "bundler"
   },
   "include": [
     "**/*.js",

@@ -8,7 +8,7 @@ import Providers from './Providers'
 import BetaSignupModal from '@gruent/libs/frontend/components/Modal/BetaSignupModal'
 import MobileNavModal from '@gruent/libs/frontend/components/Modal/MobileNavModal'
 
-// Used for titles through `--font-title` (see styles.css)
+// Used for titles through `--font-title` (see the shared styles.css)
 const titleFont = Bricolage_Grotesque({
   subsets: ['latin'],
   axes: ['opsz'],

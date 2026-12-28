@@ -2,33 +2,6 @@
 
 @source '../**/*.{js,ts,jsx,tsx}';
 
-/* Closest open font to the Gruent wordmark. Its large optical sizes have the wordmark's notched joins. */
-@theme inline {
-  --font-title:
-    var(--font-bricolage), Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif;
-}
-
-/* The site's palette, sampled from the Gruent fullmark. The hub keeps the shared neutral tokens. */
-:root {
-  --background: #fdfcf8;
-  --foreground: #231f20;
-  --card: #ffffff;
-  --card-foreground: #231f20;
-  --popover: #ffffff;
-  --popover-foreground: #231f20;
-  --primary: #231f20;
-  --primary-foreground: #fdfcf8;
-  --secondary: #f3f1ea;
-  --secondary-foreground: #231f20;
-  --muted: #f3f1ea;
-  --muted-foreground: #68635f;
-  --accent: #f3f1ea;
-  --accent-foreground: #231f20;
-  --border: #e5e2d9;
-  --input: #d9d5ca;
-  --sidebar: #f7f5ee;
-}
-
 @layer base {
   p {
     @apply text-gray-700;

@@ -62,7 +62,7 @@ const CreateModelModal: FC<Props> = ({ spaceId, onClose, onSubmit }) => {
       className="min-w-[400px] max-w-[80vw] overflow-y-auto"
     >
       <h2>Add a model</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Add data formations to define specific inputs and outputs for steps.</small>
       </p>
       <ModelSettingsForm

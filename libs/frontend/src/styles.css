@@ -88,17 +88,17 @@ layer(base);
   --color-yellow-900: #78350f;
   --color-yellow-950: #4b2607;
 
-  --color-gray-50: #fcfcfd;
-  --color-gray-100: #f5f5f6;
-  --color-gray-200: #dbdbde;
-  --color-gray-300: #c9cacd;
-  --color-gray-400: #b7b8bd;
-  --color-gray-500: #a5a6aa;
-  --color-gray-600: #848587;
-  --color-gray-700: #636465;
-  --color-gray-800: #424244;
-  --color-gray-900: #212122;
-  --color-gray-950: #101011;
+  --color-gray-50: #faf8f3;
+  --color-gray-100: #f3f1ea;
+  --color-gray-200: #e0ddd3;
+  --color-gray-300: #cdc9bf;
+  --color-gray-400: #bab6ad;
+  --color-gray-500: #a7a39b;
+  --color-gray-600: #868179;
+  --color-gray-700: #66615c;
+  --color-gray-800: #45403d;
+  --color-gray-900: #242020;
+  --color-gray-950: #131110;
 
   --color-teal-50: #f0fdfa;
   --color-teal-100: #ccfbf1;
@@ -123,81 +123,88 @@ layer(base);
   --font-*: initial;
   --font-sans:
     Schibsted Grotesk, ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-title:
-    Schibsted Grotesk, ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 
 /*
-  shadcn/ui theme tokens: stock `neutral` base color, unmodified. Customize the
-  theme here. Dark mode follows the `data-theme="dark"` attribute.
+  Titles use Bricolage Grotesque, the closest open font to the Gruent wordmark. Its large optical
+  sizes have the wordmark's notched joins. Each app loads it in its root layout.
+*/
+@theme inline {
+  --font-title:
+    var(--font-bricolage), Schibsted Grotesk, ui-sans-serif, system-ui, sans-serif;
+}
+
+/*
+  shadcn/ui theme tokens, shared by the site and the hub. The off-white and near-black are sampled
+  from the Gruent fullmark. Dark mode follows the `data-theme="dark"` attribute.
 */
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --background: #fdfcf8;
+  --foreground: #231f20;
+  --card: #ffffff;
+  --card-foreground: #231f20;
+  --popover: #ffffff;
+  --popover-foreground: #231f20;
+  --primary: #231f20;
+  --primary-foreground: #fdfcf8;
+  --secondary: #f3f1ea;
+  --secondary-foreground: #231f20;
+  --muted: #f3f1ea;
+  --muted-foreground: #68635f;
+  --accent: #f3f1ea;
+  --accent-foreground: #231f20;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --border: #e5e2d9;
+  --input: #d9d5ca;
+  --ring: #a7a39b;
+  --chart-1: #d9d5ca;
+  --chart-2: #868179;
+  --chart-3: #66615c;
+  --chart-4: #45403d;
+  --chart-5: #2f2b29;
+  --sidebar: #f7f5ee;
+  --sidebar-foreground: #231f20;
+  --sidebar-primary: #231f20;
+  --sidebar-primary-foreground: #fdfcf8;
+  --sidebar-accent: #edeae1;
+  --sidebar-accent-foreground: #231f20;
+  --sidebar-border: #e5e2d9;
+  --sidebar-ring: #a7a39b;
 }
 
 [data-theme='dark'] {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --background: #161413;
+  --foreground: #fdfcf8;
+  --card: #211e1d;
+  --card-foreground: #fdfcf8;
+  --popover: #211e1d;
+  --popover-foreground: #fdfcf8;
+  --primary: #ece9e1;
+  --primary-foreground: #231f20;
+  --secondary: #2f2b29;
+  --secondary-foreground: #fdfcf8;
+  --muted: #2f2b29;
+  --muted-foreground: #aba69e;
+  --accent: #2f2b29;
+  --accent-foreground: #fdfcf8;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --border: #fdfcf81a;
+  --input: #fdfcf826;
+  --ring: #868179;
+  --chart-1: #d9d5ca;
+  --chart-2: #868179;
+  --chart-3: #66615c;
+  --chart-4: #45403d;
+  --chart-5: #2f2b29;
+  --sidebar: #211e1d;
+  --sidebar-foreground: #fdfcf8;
+  --sidebar-primary: #ece9e1;
+  --sidebar-primary-foreground: #231f20;
+  --sidebar-accent: #2f2b29;
+  --sidebar-accent-foreground: #fdfcf8;
+  --sidebar-border: #fdfcf81a;
+  --sidebar-ring: #868179;
 }
 
 @theme inline {
@@ -246,15 +253,15 @@ layer(base);
 
 @utility animate-shimmer {
   animation: shimmer 2s infinite linear;
-  background: linear-gradient(to right, #e0e0e0 0%, #f0f0f0 50%, #e0e0e0 100%);
+  background: linear-gradient(to right, #e5e2d9 0%, #f3f1ea 50%, #e5e2d9 100%);
   background-size: 200% 100%;
 
   [data-theme='dark'] & {
     background: linear-gradient(
       to right,
-      #3a3a3a 0%,
-      #2a2a2a 50%,
-      #3a3a3a 100%
+      #3a3532 0%,
+      #2a2624 50%,
+      #3a3532 100%
     );
     background-size: 200% 100%;
   }

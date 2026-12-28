@@ -13,13 +13,11 @@ import { docsSource } from '../../../lib/docs'
 
 type DocPageProps = { params: Promise<{ slug: string }> }
 
-export const generateStaticParams = async () => {
-  const sections = await docsSource.getSections()
-  return sections
-    .flatMap(({ articles }) => articles)
-    .filter(({ isPlanned }) => !isPlanned)
-    .map(({ slug }) => ({ slug }))
-}
+// The content files aren't deployed, so every page has to be built ahead of time
+export const dynamicParams = false
+
+export const generateStaticParams = async () =>
+  (await docsSource.getSlugs()).map((slug) => ({ slug }))
 
 export const generateMetadata = async ({ params }: DocPageProps): Promise<Metadata> => {
   const { slug } = await params

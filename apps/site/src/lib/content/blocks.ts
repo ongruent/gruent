@@ -1,4 +1,4 @@
-import type { ContentBlock, ListItem } from './types'
+import type { ContentBlock, List, RichText } from './types'
 
 export type ContentHeading = { id: string; text: string; level: 2 | 3 }
 
@@ -20,21 +20,34 @@ export const getHeadings = (blocks: ContentBlock[]): ContentHeading[] => {
   })
 }
 
-const itemText = (item: ListItem) =>
-  typeof item === 'string' ? item : [item.text, ...item.items].join(' ')
+/** The words in some text, without its formatting. */
+export const richTextToPlain = (text: RichText): string =>
+  text
+    .map((part) => {
+      if (typeof part === 'string') return part
+      if (part.type === 'lineBreak') return ' '
+      return part.type === 'code' ? part.text : richTextToPlain(part.content)
+    })
+    .join('')
+
+const listText = ({ items }: List): string =>
+  items
+    .map(({ text, list }) => richTextToPlain(text) + (list ? ` ${listText(list)}` : ''))
+    .join(' ')
 
 const blockText = (block: ContentBlock): string => {
   switch (block.type) {
-    case 'paragraph':
     case 'heading':
-    case 'callout':
       return block.text
+    case 'paragraph':
+    case 'callout':
+      return richTextToPlain(block.text)
     case 'list':
-      return block.items.map(itemText).join(' ')
+      return listText(block)
     case 'code':
       return block.code
     case 'table':
-      return [block.columns, ...block.rows].flat().join(' ')
+      return [...block.columns, ...block.rows.flat().map(richTextToPlain)].join(' ')
     case 'image':
       return block.alt
     default:
@@ -43,12 +56,7 @@ const blockText = (block: ContentBlock): string => {
 }
 
 /** The content's words without formatting, for search. */
-export const toPlainText = (blocks: ContentBlock[]) =>
-  blocks
-    .map(blockText)
-    .join(' ')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/[`*]/g, '')
+export const toPlainText = (blocks: ContentBlock[]) => blocks.map(blockText).join(' ')
 
 /** Minutes to read, at about 230 words a minute. */
 export const getReadingMinutes = (blocks: ContentBlock[]) =>

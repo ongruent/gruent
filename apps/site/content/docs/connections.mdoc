@@ -1,0 +1,20 @@
+---
+title: Connections
+summary: Set up a system once and use it in any channel.
+isPlanned: false
+---
+A connection is a system you work with, such as a database, an API, a message queue or a physical device. It holds the details Gruent needs to reach that system.
+
+{% panel panel="connection" /%}
+
+## Use a connection in a channel
+
+Steps that talk to another system ask which connection to use. You can use the same connection in as many channels as you like.
+
+## Keep passwords safe
+
+Save passwords and keys as secrets, then choose the secret by name in the connection. Secrets are stored in a vault, and a channel only reads the ones its connections use.
+
+{% callout %}
+If you change a secret, restart the channels that use it. A running channel keeps the old value until then.
+{% /callout %}

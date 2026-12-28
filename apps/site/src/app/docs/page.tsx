@@ -84,7 +84,7 @@ const DocsPage = async () => {
         <div className="mt-12 border-t">
           {sections.map((section) => (
             <section
-              key={section.id}
+              key={section.title}
               className="grid gap-x-8 gap-y-6 border-b py-10 md:grid-cols-[2fr_5fr] lg:gap-x-16"
             >
               <div>

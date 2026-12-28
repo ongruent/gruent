@@ -159,8 +159,8 @@ const OrganizationTeamPage = async ({ params, searchParams }) => {
               title="API Keys"
               description="Programmatically access the Gruent platform."
             >
-              <SquareTerminalIcon size="3em" className="text-gray-600 dark:text-gray-200 mb-2" />
-              <p className="text-gray-600 dark:text-gray-400 text-center mb-2">
+              <SquareTerminalIcon size="3em" className="text-muted-foreground mb-2" />
+              <p className="text-muted-foreground text-center mb-2">
                 No API keys... yet!
               </p>
               <OpenModalButton modalId="addApiKey">

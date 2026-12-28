@@ -11,8 +11,11 @@ import { getHeadings } from '../../../lib/content/blocks'
 
 type PostPageProps = { params: Promise<{ slug: string }> }
 
+// The content files aren't deployed, so every page has to be built ahead of time
+export const dynamicParams = false
+
 export const generateStaticParams = async () =>
-  (await blogSource.getPosts()).map(({ slug }) => ({ slug }))
+  (await blogSource.getSlugs()).map((slug) => ({ slug }))
 
 export const generateMetadata = async ({ params }: PostPageProps): Promise<Metadata> => {
   const { slug } = await params

@@ -65,7 +65,7 @@ const CreateSpaceModal: FC<Props> = ({ orgId }) => {
     >
       <div className="mb-6">
         <h2>Create a new space</h2>
-        <p className="text-gray-500">
+        <p className="text-muted-foreground">
           <small>Use a space to organize and manage channels, connections, and data.</small>
         </p>
       </div>

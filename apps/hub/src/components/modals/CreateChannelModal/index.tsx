@@ -65,7 +65,7 @@ const CreateChannelModal: FC<Props> = ({ spaceId }) => {
     >
       <div className="mb-6">
         <h2>Create a new channel</h2>
-        <p className="text-gray-500">
+        <p className="text-muted-foreground">
           <small>Combine operations together to connect devices, services, and more.</small>
         </p>
       </div>

@@ -54,7 +54,7 @@ const MailchimpNewsletterForm: FC = () => {
       </form>
       {message && (
         <p>
-          <small className="text-gray-500">{message}</small>
+          <small className="text-muted-foreground">{message}</small>
         </p>
       )}
     </>

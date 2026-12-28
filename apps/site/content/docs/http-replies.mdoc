@@ -1,0 +1,48 @@
+---
+title: HTTP replies
+summary: Every status code a channel can send back, and why.
+isPlanned: false
+---
+A channel with an **HTTP** source replies with whatever its **HTTP response** step says. Gruent sends a reply itself in these cases:
+
+{% table %}
+- Status
+- What happened
+---
+- `200`
+- The run finished, and the channel has no response step.
+---
+- `202`
+- The run started. Channels in `async` mode reply right away.
+---
+- `404`
+- No published channel uses this path.
+---
+- `405`
+- The channel doesn’t accept this method.
+---
+- `429`
+- The channel is at its [limit](/docs/resources). Try again soon.
+---
+- `500`
+- A step failed.
+---
+- `502`
+- The run couldn’t be completed for another reason.
+---
+- `503`
+- The channel isn’t ready, for example because it’s still starting.
+---
+- `504`
+- The run took longer than the source’s response timeout.
+{% /table %}
+
+## Async replies
+
+A `202` reply includes an ID for the run:
+
+``` {% title="Reply" %}
+{
+  "invocationId": "…"
+}
+```

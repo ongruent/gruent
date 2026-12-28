@@ -48,7 +48,7 @@ const CreateSecretModal: FC<Props> = ({ spaceId }) => {
       className="min-w-[400px] max-w-[80vw] overflow-y-auto"
     >
       <h2>Add a secret</h2>
-      <p className="text-gray-500">
+      <p className="text-muted-foreground">
         <small>Add a secret to your space to use within connection configurations.</small>
       </p>
       <form onSubmit={handleSubmit}>

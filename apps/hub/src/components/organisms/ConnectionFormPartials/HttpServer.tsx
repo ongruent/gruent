@@ -124,7 +124,7 @@ const HttpServer: FC<Props> = ({ setFormData, initial }) => {
             </Field>
             <XIcon
               size="1em"
-              className="-mr-4 text-gray-500 hover:text-red-500 transition cursor-pointer"
+              className="-mr-4 text-muted-foreground hover:text-red-500 transition cursor-pointer"
               onClick={() => {
                 setPaths((current) => current.filter((_p, j) => i !== j))
               }}
