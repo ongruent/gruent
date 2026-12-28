@@ -1,16 +1,16 @@
 import Link from 'next/link'
 import type { ReactNode } from 'react'
-import { getHeadings } from '../../lib/docs/blocks'
-import type { DocBlock } from '../../lib/docs/types'
+import { getHeadings } from '../../lib/content/blocks'
+import type { ContentBlock } from '../../lib/content/types'
 import CopyButton from '../CopyButton'
 import ExampleChannel from '../ExampleChannel'
 import { ChannelPanel, ConnectionPanel, ModelPanel } from '../ProductPanels'
 
 const PANELS = { connection: ConnectionPanel, model: ModelPanel, channel: ChannelPanel }
 
-const INLINE = /(`[^`]+`|\*\*.+?\*\*|\[[^\]]+\]\([^)]+\))/
+const INLINE = /(`[^`]+`|\*\*.+?\*\*|\[[^\]]+\]\([^)]+\)|\*[^*]+\*)/
 
-/** Renders `code`, **bold** and [links](/docs/channels). Other link types, such as javascript:, stay text. */
+/** Renders `code`, **bold**, *italics* and [links](/docs/channels). Other link types, such as javascript:, stay text. */
 const inline = (text: string): ReactNode[] =>
   text.split(INLINE).map((part, index) => {
     const key = `${index}-${part}`
@@ -26,6 +26,8 @@ const inline = (text: string): ReactNode[] =>
           {inline(part.slice(2, -2))}
         </strong>
       )
+    if (part.startsWith('*') && part.endsWith('*') && part.length > 2)
+      return <em key={key}>{inline(part.slice(1, -1))}</em>
     const link = part.match(/^\[([^\]]+)\]\((\/[^/][^)]*|#[^)]*|https:\/\/[^)]+)\)$/)
     if (link)
       return (
@@ -40,7 +42,7 @@ const inline = (text: string): ReactNode[] =>
     return part
   })
 
-const Block = ({ block, headingId }: { block: DocBlock; headingId?: string }) => {
+const Block = ({ block, headingId }: { block: ContentBlock; headingId?: string }) => {
   switch (block.type) {
     case 'paragraph':
       return <p className="mt-4 text-pretty">{inline(block.text)}</p>
@@ -65,11 +67,21 @@ const Block = ({ block, headingId }: { block: DocBlock; headingId?: string }) =>
         <List
           className={`mt-4 flex flex-col gap-2 pl-6 text-gray-700 marker:text-muted-foreground ${block.ordered ? 'list-decimal' : 'list-disc'}`}
         >
-          {block.items.map((item) => (
-            <li key={item} className="pl-1 text-pretty">
-              {inline(item)}
-            </li>
-          ))}
+          {block.items.map((item) => {
+            const { text, items } = typeof item === 'string' ? { text: item, items: [] } : item
+            return (
+              <li key={text} className="pl-1 text-pretty">
+                {inline(text)}
+                {items.length > 0 && (
+                  <ul className="mt-1.5 mb-2 flex list-disc flex-col gap-1.5 pl-5">
+                    {items.map((nested) => (
+                      <li key={nested}>{inline(nested)}</li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            )
+          })}
         </List>
       )
     }
@@ -80,7 +92,7 @@ const Block = ({ block, headingId }: { block: DocBlock; headingId?: string }) =>
             {block.title ?? 'Code'}
             <CopyButton text={block.code} />
           </figcaption>
-          {/* tabIndex lets the keyboard scroll long lines */}
+          {/* tabIndex lets the keyboard scroll long lines, here and in wide tables */}
           <pre tabIndex={0} className="overflow-x-auto p-4 font-mono text-sm leading-relaxed">
             {block.code}
           </pre>
@@ -94,7 +106,7 @@ const Block = ({ block, headingId }: { block: DocBlock; headingId?: string }) =>
       )
     case 'table':
       return (
-        <div className="mt-6 overflow-x-auto">
+        <div tabIndex={0} className="mt-6 overflow-x-auto">
           <table className="w-full text-left">
             <thead>
               <tr className="border-b border-gray-300">
@@ -119,6 +131,24 @@ const Block = ({ block, headingId }: { block: DocBlock; headingId?: string }) =>
           </table>
         </div>
       )
+    case 'image':
+      return block.src ? (
+        // Opens the full image, since diagrams can be hard to read at this width
+        <a href={block.src} target="_blank" rel="noreferrer" className="mt-8 mb-4 block">
+          {/* The content system doesn't have to know the image's size, which next/image needs */}
+          <img
+            src={block.src}
+            alt={block.alt}
+            loading="lazy"
+            className="w-full rounded-xl border"
+          />
+        </a>
+      ) : (
+        <div className="mt-8 mb-4 flex min-h-48 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-gray-400 p-6 text-center">
+          <p className="font-medium text-foreground">Image not added yet</p>
+          <p className="text-sm text-pretty text-muted-foreground">{block.alt}</p>
+        </div>
+      )
     case 'exampleChannel':
       return (
         <div className="mt-8 mb-4">
@@ -140,7 +170,7 @@ const Block = ({ block, headingId }: { block: DocBlock; headingId?: string }) =>
 }
 
 /** Renders an article's blocks. */
-const DocBlocks = ({ blocks }: { blocks: DocBlock[] }) => {
+const ContentBlocks = ({ blocks }: { blocks: ContentBlock[] }) => {
   const headings = getHeadings(blocks)
   let nextHeading = 0
 
@@ -154,4 +184,4 @@ const DocBlocks = ({ blocks }: { blocks: DocBlock[] }) => {
   ))
 }
 
-export default DocBlocks
+export default ContentBlocks

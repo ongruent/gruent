@@ -1,6 +1,6 @@
-import type { DocBlock } from './types'
+import type { ContentBlock, ListItem } from './types'
 
-export type DocHeading = { id: string; text: string; level: 2 | 3 }
+export type ContentHeading = { id: string; text: string; level: 2 | 3 }
 
 const slugify = (text: string) =>
   text
@@ -8,8 +8,8 @@ const slugify = (text: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-/** The article's headings in order, each with an id that's unique on the page. */
-export const getHeadings = (blocks: DocBlock[]): DocHeading[] => {
+/** The content's headings in order, each with an id that's unique on the page. */
+export const getHeadings = (blocks: ContentBlock[]): ContentHeading[] => {
   const used = new Map<string, number>()
   return blocks.flatMap((block) => {
     if (block.type !== 'heading') return []
@@ -20,27 +20,36 @@ export const getHeadings = (blocks: DocBlock[]): DocHeading[] => {
   })
 }
 
-const blockText = (block: DocBlock): string => {
+const itemText = (item: ListItem) =>
+  typeof item === 'string' ? item : [item.text, ...item.items].join(' ')
+
+const blockText = (block: ContentBlock): string => {
   switch (block.type) {
     case 'paragraph':
     case 'heading':
     case 'callout':
       return block.text
     case 'list':
-      return block.items.join(' ')
+      return block.items.map(itemText).join(' ')
     case 'code':
       return block.code
     case 'table':
       return [block.columns, ...block.rows].flat().join(' ')
+    case 'image':
+      return block.alt
     default:
       return ''
   }
 }
 
-/** The article's words without formatting, for search. */
-export const toPlainText = (blocks: DocBlock[]) =>
+/** The content's words without formatting, for search. */
+export const toPlainText = (blocks: ContentBlock[]) =>
   blocks
     .map(blockText)
     .join(' ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/[`*]/g, '')
+
+/** Minutes to read, at about 230 words a minute. */
+export const getReadingMinutes = (blocks: ContentBlock[]) =>
+  Math.max(1, Math.round(toPlainText(blocks).split(/\s+/).length / 230))

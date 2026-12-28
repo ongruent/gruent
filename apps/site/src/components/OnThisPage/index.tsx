@@ -2,10 +2,10 @@
 
 import { cn } from 'cn'
 import { useEffect, useState } from 'react'
-import type { DocHeading } from '../../lib/docs/blocks'
+import type { ContentHeading } from '../../lib/content/blocks'
 
 /** The headings of an article, with the one being read marked. */
-const DocsContents = ({ headings }: { headings: DocHeading[] }) => {
+const OnThisPage = ({ headings }: { headings: ContentHeading[] }) => {
   const [activeId, setActiveId] = useState(headings[0]?.id)
 
   useEffect(() => {
@@ -48,4 +48,4 @@ const DocsContents = ({ headings }: { headings: DocHeading[] }) => {
   )
 }
 
-export default DocsContents
+export default OnThisPage

@@ -4,12 +4,12 @@ import { ChevronDownIcon } from 'lucide-react'
 import { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import DocBlocks from '../../../components/DocBlocks'
-import DocsContents from '../../../components/DocsContents'
+import ContentBlocks from '../../../components/ContentBlocks'
 import DocsNav from '../../../components/DocsNav'
 import { DocsSearchButton } from '../../../components/DocsSearch'
+import OnThisPage from '../../../components/OnThisPage'
+import { getHeadings } from '../../../lib/content/blocks'
 import { docsSource } from '../../../lib/docs'
-import { getHeadings } from '../../../lib/docs/blocks'
 
 type DocPageProps = { params: Promise<{ slug: string }> }
 
@@ -87,7 +87,7 @@ const DocPage = async ({ params }: DocPageProps) => {
             </h1>
             <p className="mt-4 text-lg text-pretty text-muted-foreground">{article.summary}</p>
             <div className="mt-8 border-t pt-4">
-              <DocBlocks blocks={article.blocks} />
+              <ContentBlocks blocks={article.blocks} />
             </div>
           </article>
 
@@ -130,7 +130,7 @@ const DocPage = async ({ params }: DocPageProps) => {
         <aside className="hidden xl:block">
           {headings.length > 1 && (
             <div className="sticky top-0 max-h-screen overflow-y-auto py-10">
-              <DocsContents headings={headings} />
+              <OnThisPage headings={headings} />
             </div>
           )}
         </aside>

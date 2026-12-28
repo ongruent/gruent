@@ -1,15 +1,16 @@
-import type { DocArticle, DocBlock, DocSection, DocsSource } from './types'
+import type { ContentBlock } from '../content/types'
+import type { DocArticle, DocSection, DocsSource } from './types'
 
 /**
  * Sample docs, kept in memory so the pages have something to show until the content system is ready.
  * An article without blocks is planned but not written.
  */
-type SampleArticle = { slug: string; title: string; summary: string; blocks?: DocBlock[] }
+type SampleArticle = { slug: string; title: string; summary: string; blocks?: ContentBlock[] }
 type SampleSection = Omit<DocSection, 'articles'> & { articles: SampleArticle[] }
 
-const p = (text: string): DocBlock => ({ type: 'paragraph', text })
-const h2 = (text: string): DocBlock => ({ type: 'heading', level: 2, text })
-const h3 = (text: string): DocBlock => ({ type: 'heading', level: 3, text })
+const p = (text: string): ContentBlock => ({ type: 'paragraph', text })
+const h2 = (text: string): ContentBlock => ({ type: 'heading', level: 2, text })
+const h3 = (text: string): ContentBlock => ({ type: 'heading', level: 3, text })
 
 const SECTIONS: SampleSection[] = [
   {

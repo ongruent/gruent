@@ -1,4 +1,4 @@
-import { getHeadings, toPlainText } from './blocks'
+import { getHeadings, toPlainText } from '../content/blocks'
 import { sampleSource } from './sampleSource'
 import type { DocsSource } from './types'
 

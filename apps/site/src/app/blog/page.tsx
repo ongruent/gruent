@@ -1,250 +1,106 @@
-import notion from '@gruent/site/lib/notion'
-import {
-  PageObjectResponse,
-  QueryDataSourceResponse,
-  UserObjectResponse,
-} from '@notionhq/client/build/src/api-endpoints'
-import Image from 'next/image'
-import Link from 'next/link'
-import { calculateBlogPostSlug } from '@gruent/libs/frontend/util/calculateBlogPostSlug'
-
-import styles from './page.module.css'
+import { Button } from '@gruent/libs/frontend/components/core/button'
+import { DISCORD_URL } from '@gruent/libs/frontend/util/siteLinks'
 import { Metadata } from 'next'
-import dayjs from 'dayjs'
-import redis from '@gruent/site/lib/upstash'
+import Link from 'next/link'
+import PostDetails from '../../components/PostDetails'
+import { Section, SectionHeading } from '../../components/Section'
+import { blogSource } from '../../lib/blog'
 
-const CacheTime = 60 * 60 * 24 // 1 day
+const title = 'Blog | Gruent'
+const description =
+  'Guides to building backend software, and updates on how Gruent is coming along.'
 
 export const metadata: Metadata = {
-  title: 'Updates, announcements, and guides | Gruent Blog',
-  description: 'Explore the latest developments in the internet of things in the Gruent blog.',
+  title,
+  description,
   openGraph: {
     type: 'website',
-    url: `https://gruent.io/blog`,
-    title: 'Updates, announcements, and guides | Gruent Blog',
-    description: 'Explore the latest developments in the internet of things in the Gruent blog.',
+    url: 'https://gruent.io/blog',
+    title,
+    description,
     images: ['https://gruent.io/img/logos/app-icon-primary.png'],
   },
 }
 
-const getTags = async () => {
-  if (await redis.exists(`tags`)) return (await redis.get(`tags`)) as QueryDataSourceResponse
-
-  const tagsResults = await notion.dataSources.query({
-    data_source_id: process.env.NOTION_BLOG_TAG_DATABASE_ID!,
-  })
-
-  await redis.set(`tags`, tagsResults, {
-    ex: CacheTime,
-  })
-
-  return tagsResults
-}
-
-const getPosts = async (
-  tag: string,
-  postCountByTag: Map<string, { tagId: string; tagName: string; postCount: number }>,
-) => {
-  if (await redis.exists(`posts-${tag}`))
-    return (await redis.get(`posts-${tag}`)) as QueryDataSourceResponse
-
-  const postsResults = await notion.dataSources.query({
-    data_source_id: process.env.NOTION_BLOG_DATABASE_ID!,
-    sorts: [
-      {
-        property: 'Publish Date',
-        direction: 'descending',
-      },
-    ],
-    filter: {
-      and: [
-        {
-          property: 'Publish Date',
-          date: {
-            before: new Date().toISOString(),
-          },
-        },
-        {
-          property: 'Tags',
-          relation: {
-            contains: postCountByTag.get(tag)?.tagId || '',
-          },
-        },
-      ],
-    },
-    page_size: 10,
-  })
-
-  await redis.set(`posts-${tag}`, postsResults, {
-    ex: CacheTime,
-  })
-
-  return postsResults
-}
-
-const BlogPage = async ({ searchParams }) => {
-  const { tag: tagParam } = await searchParams
-  const tag = (tagParam as string) ?? 'All'
-
-  // Retrieve tags from Notion
-  const tagsResults = await getTags()
-
-  // Process tags results to map post counts by tag
-  const postCountByTag = new Map<string, { tagId: string; tagName: string; postCount: number }>(
-    tagsResults.results.map((tag) => {
-      const tagId = tag.id
-      // @ts-expect-error custom property
-      const tagName = tag.properties['Tag'].title[0].text.content
-      // @ts-expect-error custom property
-      const postCount = tag.properties['Live Count'].formula.number
-      return [
-        tagName,
-        {
-          tagId,
-          tagName,
-          postCount,
-        },
-      ]
-    }),
-  )
-
-  // Retrieve posts from Notion
-  const postsResults = await getPosts(tag, postCountByTag)
-
-  const posts = postsResults.results as PageObjectResponse[]
+const BlogPage = async () => {
+  const [latest, ...earlier] = await blogSource.getPosts()
 
   return (
-    <div className="max-w-4xl mx-auto">
-      <h1 className="text-4xl mb-3">Gruent Blog</h1>
-      <nav className="flex gap-4 mb-6">
-        {Array.from(postCountByTag.values())
-          .sort((a, b) => {
-            // Ensure "All" is always at the front
-            if (a.tagName === 'All') return -1
-            if (b.tagName === 'All') return 1
-
-            // Compare the rest alphabetically
-            return a.tagName.localeCompare(b.tagName)
-          })
-          .map((t) => {
-            const { tagName, postCount } = t
-            if (postCount <= 0) return null
-
-            if (tagName === tag)
-              return (
-                <Link
-                  className="text-sm px-3 py-1 rounded-full transition text-green-700 bg-green-50 border-green-700 border border-transparent"
-                  key={tagName}
-                  href={`/blog`}
-                >
-                  {tagName}
-                </Link>
-              )
-
-            if (tagName === 'All')
-              return (
-                <Link
-                  className="text-sm bg-gray-100 px-3 py-1 rounded-full text-gray-600 transition hover:text-green-700 hover:bg-green-50 hover:border-green-700 border border-transparent"
-                  key={tagName}
-                  href={`/blog`}
-                >
-                  {tagName}
-                </Link>
-              )
-
-            return (
-              <Link
-                className="text-sm bg-gray-100 px-3 py-1 rounded-full text-gray-600 transition hover:text-green-700 hover:bg-green-50 hover:border-green-700 border border-transparent"
-                key={tagName}
-                href={`/blog?tag=${tagName}`}
-              >
-                {tagName}
-              </Link>
-            )
-          })}
-      </nav>
-      {/* Posts grid */}
-      <div className="grid grid-cols-1 gap-4">
-        {posts.map((post, index) => {
-          const coverImageUrl = (() => {
-            if (post.cover && 'external' in post.cover) return post.cover.external.url
-            if (post.cover && 'file' in post.cover) return post.cover.file.url
-            return null
-          })()
-
-          const link = `/blog/${calculateBlogPostSlug(
-            post.properties.Title.type === 'title' ? post.properties.Title.title[0].plain_text : '',
-          )}`
-
-          return (
-            <div
-              key={post.id}
-              className={`${styles.post} ${index === 0 ? styles.featuredPost : ''}`}
-            >
-              <div className="p-5 grow grid grid-cols-1 md:grid-cols-6 gap-4">
-                <div className="md:col-span-3 order-1 md:order-0 flex flex-col gap-2">
-                  <h2 className="text-xl mb-2 transition hover:text-green-700">
-                    <Link href={link}>
-                      {post.properties.Title.type === 'title' &&
-                        post.properties.Title.title[0].plain_text}
-                    </Link>
-                  </h2>
-                  <p className="mb-2">
-                    {post.properties.Overview.type === 'rich_text' &&
-                      post.properties.Overview.rich_text[0].plain_text}
-                  </p>
-                  <Link className="transition text-gray-800 hover:text-green-700" href={link}>
-                    Read more
+    <main className="pt-16">
+      <section className="pt-16 pb-20 sm:pt-24 sm:pb-28">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <h1 className="max-w-4xl text-[2.625rem] leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl lg:text-7xl">
+            The Gruent blog
+          </h1>
+          <p className="mt-6 max-w-2xl text-lg text-pretty text-muted-foreground sm:text-xl">
+            {description}
+          </p>
+          {latest ? (
+            <article className="relative mt-14 grid overflow-hidden rounded-xl border bg-card transition-shadow hover:shadow-md lg:grid-cols-[3fr_2fr]">
+              {latest.cover && (
+                <img
+                  src={latest.cover.src}
+                  alt={latest.cover.alt}
+                  className="aspect-[7/5] size-full border-b object-cover lg:border-r lg:border-b-0"
+                />
+              )}
+              <div className="flex flex-col justify-center p-6 sm:p-8">
+                <PostDetails post={latest} />
+                <h2 className="mt-4 text-3xl font-extrabold tracking-tight text-balance sm:text-4xl">
+                  <Link href={`/blog/${latest.slug}`} className="after:absolute after:inset-0">
+                    {latest.title}
                   </Link>
-                  <div className="grow" />
-                  <div className="flex items-center">
-                    <div className="rounded-full shadow overflow-hidden">
-                      <Image
-                        src={
-                          post.properties.Author.type === 'people' &&
-                          (post.properties.Author.people[0] as UserObjectResponse).avatar_url
-                            ? ((post.properties.Author.people[0] as UserObjectResponse)
-                                .avatar_url ?? '/img/logos/app-icon-primary.png')
-                            : '/img/logos/app-icon-primary.png'
-                        }
-                        alt="author's thumbnail"
-                        height={50}
-                        width={50}
-                      />
-                    </div>
-                    <div className="ml-2 flex flex-col">
-                      <p className="text-xs text-gray-700">
-                        <strong>
-                          {post.properties.Author.type === 'people' &&
-                            (post.properties.Author.people[0] as UserObjectResponse).name}
-                        </strong>
-                      </p>
-                      <p className="text-xs">
-                        {dayjs(
-                          post.properties['Publish Date'].type === 'date'
-                            ? post.properties['Publish Date'].date?.start
-                            : null,
-                        ).format('MMM DD, YYYY')}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-                <div className="md:col-span-3 order-0 md:order-1">
-                  <Link href={link}>
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      className={styles.postCover}
-                      src={coverImageUrl ?? ''}
-                      alt="article cover image"
-                    />
-                  </Link>
-                </div>
+                </h2>
+                <p className="mt-4 text-lg text-pretty text-muted-foreground">{latest.summary}</p>
               </div>
-            </div>
-          )
-        })}
-      </div>
-    </div>
+            </article>
+          ) : (
+            <p className="mt-14 text-lg">No posts yet. Check back soon.</p>
+          )}
+        </div>
+      </section>
+
+      {earlier.length > 0 && (
+        <Section className="border-t bg-sidebar">
+          <SectionHeading>Earlier posts</SectionHeading>
+          <ul className="mt-12 border-t">
+            {earlier.map((post) => (
+              <li
+                key={post.slug}
+                className="grid gap-x-8 gap-y-3 border-b py-8 md:grid-cols-[2fr_5fr] lg:gap-x-16"
+              >
+                <PostDetails post={post} />
+                <div>
+                  <h3 className="text-2xl font-bold text-balance">
+                    <Link
+                      href={`/blog/${post.slug}`}
+                      className="decoration-gray-400 underline-offset-4 hover:underline"
+                    >
+                      {post.title}
+                    </Link>
+                  </h3>
+                  <p className="mt-2 text-pretty text-muted-foreground">{post.summary}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      <section className="bg-primary py-20 text-primary-foreground sm:py-28">
+        <div className="mx-auto max-w-6xl px-5 sm:px-8">
+          <h2 className="max-w-2xl text-3xl font-extrabold tracking-tight text-balance sm:text-5xl">
+            What should we write about next?
+          </h2>
+          <p className="mt-5 max-w-xl text-lg text-pretty text-gray-300">
+            Tell us on Discord what you’re building or where you’re stuck.
+          </p>
+          <Button size="lg" variant="secondary" className="mt-8" asChild>
+            <a href={DISCORD_URL}>Join the Discord</a>
+          </Button>
+        </div>
+      </section>
+    </main>
   )
 }
 
