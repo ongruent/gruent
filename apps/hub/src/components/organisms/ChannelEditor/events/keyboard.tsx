@@ -52,8 +52,10 @@ export const useChannelEditorKeyboardEvents = (
   const setCurrentNote = useChannelEditorStore((state) => state.setCurrentNote)
   const removeNote = useChannelEditorStore((state) => state.removeNote)
 
+  const readOnly = useChannelEditorStore((state) => state.viewedVersion !== null)
+
   const handleDeleteKeypress = () => {
-    if (!isEditorFocused()) return
+    if (readOnly || !isEditorFocused()) return
 
     if (currentStep) {
       // update steps map (attached edges are removed with the step)

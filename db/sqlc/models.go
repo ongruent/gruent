@@ -245,6 +245,17 @@ type AppChannelDeployment struct {
 	UpdatedAt                  time.Time          `json:"updated_at"`
 }
 
+type AppChannelVersion struct {
+	ChannelID   string             `json:"channel_id"`
+	Version     int32              `json:"version"`
+	Digest      string             `json:"digest"`
+	StorageKey  string             `json:"storage_key"`
+	SizeBytes   int64              `json:"size_bytes"`
+	CreatedAt   time.Time          `json:"created_at"`
+	CreatedBy   string             `json:"created_by"`
+	PublishedAt pgtype.Timestamptz `json:"published_at"`
+}
+
 type AppConnection struct {
 	ID                 string    `json:"id"`
 	Name               string    `json:"name"`

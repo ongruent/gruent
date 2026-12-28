@@ -9,6 +9,7 @@ import (
 	gruenthttp "github.com/ongruent/gruent/libs/http"
 	pbController "github.com/ongruent/gruent/libs/protocols/controller"
 	"github.com/ongruent/gruent/services/http-api/config"
+	"github.com/ongruent/gruent/services/http-api/services/channelversions"
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/grpc"
@@ -23,6 +24,18 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		attribute.String("request.Input.ChannelId", request.Input.ChannelId),
 		attribute.String("request.Input.SpaceId", request.Input.SpaceId),
 	)
+
+	// The controller compiles the saved draft, so the version being published is the draft's
+	versions, err := channelversions.New()
+	if err != nil {
+		request.Span.RecordError(err)
+		return nil, channelversions.ResponseError(err)
+	}
+	version, err := versions.Current(request.Context, request.Input.SpaceId, request.Input.ChannelId)
+	if err != nil {
+		request.Span.RecordError(err)
+		return nil, channelversions.ResponseError(err)
+	}
 
 	// Set up controller client
 	// TODO: Add TLS to this connection for production
@@ -77,6 +90,11 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		})
 		responseJson, _ := response.MarshalJson()
 		return nil, fiber.NewError(fiber.StatusServiceUnavailable, string(responseJson))
+	}
+
+	// The channel is already published, so failing to label its version must not fail the request
+	if err := versions.MarkPublished(request.Context, request.Input.ChannelId, version); err != nil {
+		request.Span.RecordError(err)
 	}
 
 	return nil, nil
