@@ -21,9 +21,14 @@ const edgePath = (from: ExampleStep, to: ExampleStep) => {
   return `M${start} ${top} C${start} ${top + 34} ${to.x} ${bottom - 34} ${to.x} ${bottom}`
 }
 
-/** Small, working pictures of the hub's channel editor: select a step to see the data that leaves it. */
-const ExampleChannel = () => {
-  const [channel, setChannel] = useState(CHANNELS[0])
+/**
+ * Small, working pictures of the hub's channel editor: select a step to see the data that leaves it.
+ * With a `channelId` it shows only that channel, in a layout that fits a column of text.
+ */
+const ExampleChannel = ({ channelId }: { channelId?: string }) => {
+  const [channel, setChannel] = useState(
+    () => CHANNELS.find(({ id }) => id === channelId) ?? CHANNELS[0],
+  )
   const [selectedId, setSelectedId] = useState(channel.run[0])
   // Position in the channel's run while it plays, or null
   const [runIndex, setRunIndex] = useState<number | null>(null)
@@ -73,7 +78,7 @@ const ExampleChannel = () => {
             {isRunning ? 'Running' : 'Run example'}
           </Button>
         </div>
-        <div className="grid lg:grid-cols-[1fr_22rem]">
+        <div className={cn('grid', !channelId && 'lg:grid-cols-[1fr_22rem]')}>
           <div className={cn('px-2 py-8 sm:px-8', styles.canvas)}>
             <div className="relative mx-auto h-[424px] max-w-[560px]">
               <svg
@@ -148,28 +153,32 @@ const ExampleChannel = () => {
               })}
             </div>
           </div>
-          <div className="min-h-[21rem] border-t p-5 lg:border-t-0 lg:border-l">
-            <h2 className="font-sans text-base font-semibold">{selected.name}</h2>
+          <div
+            className={cn('min-h-[21rem] border-t p-5', !channelId && 'lg:border-t-0 lg:border-l')}
+          >
+            <p className="font-semibold text-foreground">{selected.name}</p>
             <p className="mt-1 text-sm text-muted-foreground">{selected.description}</p>
             <p className="mt-6 text-sm font-medium text-foreground">{selected.outputLabel}</p>
             <pre className={cn('mt-2 rounded-md bg-muted p-4', styles.code)}>{selected.output}</pre>
           </div>
         </div>
       </div>
-      <fieldset className="mt-4 flex flex-wrap gap-2">
-        <legend className="sr-only">Example channels</legend>
-        {CHANNELS.map((c) => (
-          <Button
-            key={c.id}
-            variant={c.id === channel.id ? 'default' : 'outline'}
-            aria-pressed={c.id === channel.id}
-            className="px-3 sm:px-4"
-            onClick={() => showChannel(c)}
-          >
-            {c.tab}
-          </Button>
-        ))}
-      </fieldset>
+      {!channelId && (
+        <fieldset className="mt-4 flex flex-wrap gap-2">
+          <legend className="sr-only">Example channels</legend>
+          {CHANNELS.map((c) => (
+            <Button
+              key={c.id}
+              variant={c.id === channel.id ? 'default' : 'outline'}
+              aria-pressed={c.id === channel.id}
+              className="px-3 sm:px-4"
+              onClick={() => showChannel(c)}
+            >
+              {c.tab}
+            </Button>
+          ))}
+        </fieldset>
+      )}
     </div>
   )
 }
