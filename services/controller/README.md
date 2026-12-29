@@ -112,6 +112,10 @@ Source services never read Postgres. After recording a published version, the co
 
 Uploading artifacts is not a deployment. The observed state (`observed_status`) stays `unknown` until a runtime acknowledges a plan version through `deployments.Service.RecordObserved`. `Status` returns `PUBLISHED` only after a runtime acknowledges the desired version. When compilation or upload fails, the failure is recorded (`preparation_status = failed`, with its stage and error), and the last successfully prepared version stays desired.
 
+## Sandboxes and promotion
+
+Publishing always deploys to production today. [SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production.
+
 ## Runtime workers
 
 After recording the desired version and its route entry, `Publish` applies the channel's runtime worker (`internal/runtimes`): a `channel-<channel ID>` Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
