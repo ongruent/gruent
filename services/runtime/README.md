@@ -1,7 +1,7 @@
 # runtime
 
-Kotlin runtime workers that execute published channels. The controller deploys one worker per published
-channel to Kubernetes (the local kind cluster in development); the worker loads the channel's signed plan
+Kotlin runtime workers that execute published channels. The controller deploys one worker per
+deployment of a channel (production or sandbox) to Kubernetes (the local kind cluster in development); the worker loads the channel's signed plan
 from artifact storage, consumes the channel's invocations from NATS, and executes the channel's DAG with
 Kotlin coroutines and channels.
 
@@ -11,11 +11,11 @@ Kotlin coroutines and channels.
    on **Publish**.
 2. The controller compiles and uploads the artifacts (see `services/controller/README.md`) and then applies
    a worker for the plan version (`internal/runtimes`): a `runtime-artifact-storage` Secret and a
-   `channel-<channel ID>` Deployment in the `gruent-runtime` namespace with `GRUENT_PLAN_KEY` and
+   `deployment-<deployment ID>` Deployment in the `gruent-runtime` namespace with `GRUENT_PLAN_KEY` and
    `GRUENT_PLAN_VERSION`.
 3. The worker downloads the plan and its signature, verifies them against the controller's public key
    (`ARTIFACT_SIGNING_KEYRING`), builds the graph, and reports `applied` on
-   `gruent.v1.runtime.observations.<channel ID>`. The controller records the observation, so the channel's
+   `gruent.v1.runtime.observations.<deployment ID>`. The controller records the observation, so the channel's
    status becomes `PUBLISHED`.
 4. The worker schedules the plan's timer binding. Every tick publishes a timer `Invocation` to
    `gruent.v1.invocations.<channel ID>`, which the worker consumes (queue group `runtime.<channel ID>`),
@@ -62,13 +62,14 @@ runtime, run `pnpm nx run runtime:image` and restart the channel's worker so tha
 
 ```bash
 docker exec gruent-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf \
-  -n gruent-runtime rollout restart deployment/channel-<channel ID>
+  -n gruent-runtime rollout restart deployment -l gruent.com/channel-id=<channel ID>
 ```
 
 ## Configuration
 
 | Variable | Meaning |
 | --- | --- |
+| `GRUENT_DEPLOYMENT_ID` | The deployment that the worker reports for (set by the controller). |
 | `GRUENT_CHANNEL_ID`, `GRUENT_PLAN_KEY`, `GRUENT_PLAN_VERSION` | The plan to serve (set by the controller). |
 | `ARTIFACT_SIGNING_KEYRING` | Trusted signing keys, `<key ID>=<base64 public key>,…`. |
 | `ARTIFACT_STORAGE_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_USE_SSL` | S3-compatible artifact storage. |

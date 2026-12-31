@@ -3,6 +3,7 @@ package controller;
 
 option go_package = "https://github.com/ongruent/gruent/libs/protocols/controller";
 
+// Requests that select a deployment take an environment. Leaving it unset selects production.
 service ControllerService {
   // Publish compiles the channel, uploads its artifacts, and records them as the desired version.
   // It does not deploy the channel: the observed state stays unknown until a runtime acknowledges
@@ -12,6 +13,9 @@ service ControllerService {
   // Unpublish sets the desired state of the channel to unpublished.
   rpc Unpublish (UnpublishRequest) returns (UnpublishResponse) {}
   rpc Status (StatusRequest) returns (StatusResponse) {}
+  // DeleteDeployments stops and forgets every deployment of a channel, in all environments. Call it
+  // before deleting the channel. It succeeds if the channel has no deployments, and can be retried.
+  rpc DeleteDeployments (DeleteDeploymentsRequest) returns (DeleteDeploymentsResponse) {}
   // InputTarget resolves the selected published channel's single HTTP source binding. This exposes
   // submission routing, not connection credentials or raw channel configuration.
   rpc InputTarget (InputTargetRequest) returns (InputTargetResponse) {}
@@ -20,6 +24,13 @@ service ControllerService {
   // deployment state, or contacts a runtime. Returns NOT_FOUND if the channel does not exist in the
   // space.
   rpc Compile (CompileRequest) returns (CompileResponse) {}
+}
+
+enum Environment {
+  // Treated as production.
+  ENVIRONMENT_UNSPECIFIED = 0;
+  ENVIRONMENT_PRODUCTION = 1;
+  ENVIRONMENT_SANDBOX = 2;
 }
 
 message CompileRequest {
@@ -62,6 +73,7 @@ message CompileResponse {
 
 message PublishRequest {
   string channelId = 1;
+  Environment environment = 2;
 }
 
 message PublishResponse {
@@ -70,14 +82,22 @@ message PublishResponse {
 
 message UnpublishRequest {
   string channelId = 1;
+  Environment environment = 2;
 }
 
 message UnpublishResponse {
   Deployment deployment = 1;
 }
 
+message DeleteDeploymentsRequest {
+  string channelId = 1;
+}
+
+message DeleteDeploymentsResponse {}
+
 message StatusRequest {
   string channelId = 1;
+  Environment environment = 2;
 }
 
 message StatusResponse {
@@ -117,8 +137,11 @@ message ArtifactRef {
   string storageKey = 2;
 }
 
-// Deployment is the desired and observed deployment state of a channel.
+// Deployment is the desired and observed state of a channel in one environment.
 message Deployment {
+  // Identifies the deployment. A channel has at most one deployment per environment.
+  string id = 17;
+  Environment environment = 18;
   string channelId = 1;
   // "published" or "unpublished".
   string desiredState = 2;

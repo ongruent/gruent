@@ -111,7 +111,7 @@ func subscribeObservations(service *deployments.Service, url string) (*nats.Conn
 			fmt.Printf("Could not record runtime observation on %s: %v\n", message.Subject, err)
 			return
 		}
-		fmt.Printf("Channel %s observed %s at version %s\n", state.ChannelID, state.ObservedStatus, state.ObservedVersion)
+		fmt.Printf("Channel %s (%s deployment %s) observed %s at version %s\n", state.ChannelID, state.Environment, state.ID, state.ObservedStatus, state.ObservedVersion)
 	})
 	if err != nil {
 		connection.Close()

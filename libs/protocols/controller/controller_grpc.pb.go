@@ -30,6 +30,9 @@ type ControllerServiceClient interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(ctx context.Context, in *UnpublishRequest, opts ...grpc.CallOption) (*UnpublishResponse, error)
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
+	// DeleteDeployments stops and forgets every deployment of a channel, in all environments. Call it
+	// before deleting the channel. It succeeds if the channel has no deployments, and can be retried.
+	DeleteDeployments(ctx context.Context, in *DeleteDeploymentsRequest, opts ...grpc.CallOption) (*DeleteDeploymentsResponse, error)
 	// InputTarget resolves the selected published channel's single HTTP source binding. This exposes
 	// submission routing, not connection credentials or raw channel configuration.
 	InputTarget(ctx context.Context, in *InputTargetRequest, opts ...grpc.CallOption) (*InputTargetResponse, error)
@@ -75,6 +78,15 @@ func (c *controllerServiceClient) Status(ctx context.Context, in *StatusRequest,
 	return out, nil
 }
 
+func (c *controllerServiceClient) DeleteDeployments(ctx context.Context, in *DeleteDeploymentsRequest, opts ...grpc.CallOption) (*DeleteDeploymentsResponse, error) {
+	out := new(DeleteDeploymentsResponse)
+	err := c.cc.Invoke(ctx, "/controller.ControllerService/DeleteDeployments", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controllerServiceClient) InputTarget(ctx context.Context, in *InputTargetRequest, opts ...grpc.CallOption) (*InputTargetResponse, error) {
 	out := new(InputTargetResponse)
 	err := c.cc.Invoke(ctx, "/controller.ControllerService/InputTarget", in, out, opts...)
@@ -105,6 +117,9 @@ type ControllerServiceServer interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(context.Context, *UnpublishRequest) (*UnpublishResponse, error)
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
+	// DeleteDeployments stops and forgets every deployment of a channel, in all environments. Call it
+	// before deleting the channel. It succeeds if the channel has no deployments, and can be retried.
+	DeleteDeployments(context.Context, *DeleteDeploymentsRequest) (*DeleteDeploymentsResponse, error)
 	// InputTarget resolves the selected published channel's single HTTP source binding. This exposes
 	// submission routing, not connection credentials or raw channel configuration.
 	InputTarget(context.Context, *InputTargetRequest) (*InputTargetResponse, error)
@@ -128,6 +143,9 @@ func (UnimplementedControllerServiceServer) Unpublish(context.Context, *Unpublis
 }
 func (UnimplementedControllerServiceServer) Status(context.Context, *StatusRequest) (*StatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Status not implemented")
+}
+func (UnimplementedControllerServiceServer) DeleteDeployments(context.Context, *DeleteDeploymentsRequest) (*DeleteDeploymentsResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DeleteDeployments not implemented")
 }
 func (UnimplementedControllerServiceServer) InputTarget(context.Context, *InputTargetRequest) (*InputTargetResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method InputTarget not implemented")
@@ -202,6 +220,24 @@ func _ControllerService_Status_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControllerService_DeleteDeployments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(DeleteDeploymentsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServiceServer).DeleteDeployments(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.ControllerService/DeleteDeployments",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServiceServer).DeleteDeployments(ctx, req.(*DeleteDeploymentsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControllerService_InputTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(InputTargetRequest)
 	if err := dec(in); err != nil {
@@ -256,6 +292,10 @@ var ControllerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Status",
 			Handler:    _ControllerService_Status_Handler,
+		},
+		{
+			MethodName: "DeleteDeployments",
+			Handler:    _ControllerService_DeleteDeployments_Handler,
 		},
 		{
 			MethodName: "InputTarget",

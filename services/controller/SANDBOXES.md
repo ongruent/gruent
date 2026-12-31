@@ -1,6 +1,6 @@
 # Sandbox lifecycle and promotion contract
 
-How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **It is not implemented yet**: today, publishing always deploys to production (see [README.md](README.md)).
+How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment are implemented** (see [README.md](README.md#deployments-and-environments)); sessions, routing and promotion are not.
 
 ```mermaid
 flowchart LR

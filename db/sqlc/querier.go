@@ -48,6 +48,7 @@ type Querier interface {
 	DeleteAuthTokensByUser(ctx context.Context, userID string, type_ AppAuthTokenType) error
 	DeleteCertificatesBySpace(ctx context.Context, spaceID string) error
 	DeleteChannel(ctx context.Context, id string) error
+	DeleteChannelDeployments(ctx context.Context, channelID string) error
 	DeleteChannelsBySpace(ctx context.Context, spaceID string) error
 	DeleteConnection(ctx context.Context, id string) error
 	DeleteConnectionsBySpace(ctx context.Context, spaceID string) error
@@ -67,6 +68,8 @@ type Querier interface {
 	DeleteSession(ctx context.Context, sessionToken string) error
 	DeleteSpace(ctx context.Context, id string) error
 	DeleteTag(ctx context.Context, id string) error
+	// Keeps a worker that still runs a deployment.
+	DeleteUnusedRuntimeWorker(ctx context.Context, id string) error
 	DeleteUser(ctx context.Context, id string) error
 	GetAccount(ctx context.Context, provider string, providerAccountID string) (AppAccount, error)
 	GetAccountsByUser(ctx context.Context, userID string) ([]AppAccount, error)
@@ -76,7 +79,8 @@ type Querier interface {
 	GetCertificate(ctx context.Context, id string) (AppCertificate, error)
 	GetCertificateInSpace(ctx context.Context, iD string, spaceID string) (AppCertificate, error)
 	GetChannel(ctx context.Context, id string) (AppChannel, error)
-	GetChannelDeployment(ctx context.Context, channelID string) (AppChannelDeployment, error)
+	GetChannelDeployment(ctx context.Context, channelID string, environment string) (AppChannelDeployment, error)
+	GetChannelDeploymentByID(ctx context.Context, id string) (AppChannelDeployment, error)
 	GetChannelVersion(ctx context.Context, channelID string, version int32) (GetChannelVersionRow, error)
 	GetConnection(ctx context.Context, id string) (AppConnection, error)
 	GetDefaultOrganizationPermissionSet(ctx context.Context, organizationID string) (AppPermission, error)
@@ -85,6 +89,7 @@ type Querier interface {
 	GetOrganization(ctx context.Context, id string) (AppOrganization, error)
 	GetOrganizationMember(ctx context.Context, organizationID string, userID string) (AppOrganizationMember, error)
 	GetPermissionSet(ctx context.Context, id string) (AppPermission, error)
+	GetRuntimeWorker(ctx context.Context, id string) (AppRuntimeWorker, error)
 	GetSession(ctx context.Context, sessionToken string) (AppSession, error)
 	GetSessionWithUser(ctx context.Context, sessionToken string) (GetSessionWithUserRow, error)
 	GetSpace(ctx context.Context, id string) (AppSpace, error)
@@ -99,6 +104,7 @@ type Querier interface {
 	ListAppliedTagsByConnection(ctx context.Context, connectionID *string) ([]ListAppliedTagsByConnectionRow, error)
 	ListAppliedTagsByModel(ctx context.Context, modelID *string) ([]ListAppliedTagsByModelRow, error)
 	ListAppliedTagsByTag(ctx context.Context, tagID string) ([]AppAppliedTag, error)
+	ListChannelDeployments(ctx context.Context, channelID string) ([]AppChannelDeployment, error)
 	ListChannelVersions(ctx context.Context, channelID string, limit int32, offset int32) ([]ListChannelVersionsRow, error)
 	ListChannels(ctx context.Context, spaceID string) ([]AppChannel, error)
 	ListChannelsFiltered(ctx context.Context, spaceID string, column2 string, column3 []string, limit int32, offset int32) ([]AppChannel, error)
@@ -128,13 +134,14 @@ type Querier interface {
 	MarkChannelVersionPublished(ctx context.Context, channelID string, version int32) error
 	PublishChannel(ctx context.Context, iD string, publishedBy *string) (AppChannel, error)
 	// Keeps the last prepared version and its artifacts as the desired version.
-	RecordChannelDeploymentFailed(ctx context.Context, channelID string, spaceID string, preparationErrorStage *string, preparationError *string) (AppChannelDeployment, error)
-	RecordChannelDeploymentObserved(ctx context.Context, observedStatus string, observedVersion *string, observedMessage *string, channelID string) (AppChannelDeployment, error)
+	RecordChannelDeploymentFailed(ctx context.Context, channelID string, environment string, spaceID string, preparationErrorStage *string, preparationError *string) (AppChannelDeployment, error)
+	RecordChannelDeploymentObserved(ctx context.Context, observedStatus string, observedVersion *string, observedMessage *string, iD string) (AppChannelDeployment, error)
 	RecordChannelDeploymentPrepared(ctx context.Context, arg RecordChannelDeploymentPreparedParams) (AppChannelDeployment, error)
 	RemoveAppliedTag(ctx context.Context, id string) error
 	RemoveAppliedTagBySubject(ctx context.Context, tagID string, connectionID *string) error
 	SearchUsers(ctx context.Context, organizationID string, query *string) ([]AppUser, error)
-	SetChannelDeploymentUnpublished(ctx context.Context, channelID string) (AppChannelDeployment, error)
+	SetChannelDeploymentUnpublished(ctx context.Context, channelID string, environment string) (AppChannelDeployment, error)
+	SetChannelDeploymentWorker(ctx context.Context, workerID *string, iD string) (AppChannelDeployment, error)
 	UnpublishChannel(ctx context.Context, id string) (AppChannel, error)
 	UpdateChannel(ctx context.Context, iD string, name string, config []byte, updatedBy string) (AppChannel, error)
 	UpdateChannelConfig(ctx context.Context, iD string, config []byte, updatedBy string) (AppChannel, error)
@@ -151,6 +158,8 @@ type Querier interface {
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (AppUser, error)
 	UpdateUserPassword(ctx context.Context, iD string, password *string) (AppUser, error)
 	UpsertChannelArtifact(ctx context.Context, arg UpsertChannelArtifactParams) error
+	// The no-op update makes the statement return the worker if it exists.
+	UpsertRuntimeWorker(ctx context.Context, name string) (AppRuntimeWorker, error)
 	VerifyUserEmail(ctx context.Context, id string) (AppUser, error)
 }
 

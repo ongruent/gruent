@@ -4,9 +4,11 @@ import (
 	"fmt"
 
 	"github.com/gofiber/fiber/v2"
-	gruenthttp "github.com/ongruent/gruent/libs/http"
-	"github.com/ongruent/gruent/services/http-api/services/sqlc"
 	"github.com/jackc/pgx/v5"
+	gruenthttp "github.com/ongruent/gruent/libs/http"
+	"github.com/ongruent/gruent/services/http-api/config"
+	"github.com/ongruent/gruent/services/http-api/services/controller"
+	"github.com/ongruent/gruent/services/http-api/services/sqlc"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -53,6 +55,19 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		})
 		errorResponseJson, _ := errorResponse.MarshalJson()
 		return nil, fiber.NewError(fiber.StatusConflict, string(errorResponseJson))
+	}
+
+	// Remove the channel's workers first. If this fails, the channel is kept and deleting it can be retried.
+	if err := controller.DeleteDeployments(request.Context, config.EnvConf.ControllerGrpcServiceUrl, channel.ID); err != nil {
+		request.Span.SetAttributes(
+			attribute.String("error.type", "grpc_request"),
+			attribute.String("error.message", err.Error()),
+		)
+		response := gruenthttp.NewErrorResponse([]any{
+			"Could not stop the channel at this time. Please try again.",
+		})
+		responseJson, _ := response.MarshalJson()
+		return nil, fiber.NewError(fiber.StatusServiceUnavailable, string(responseJson))
 	}
 
 	// delete channel

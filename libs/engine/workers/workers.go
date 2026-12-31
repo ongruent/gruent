@@ -1,9 +1,9 @@
 // Package workers is the contract between the controller and runtime workers (services/runtime).
 //
-// The controller deploys one runtime worker per published channel and configures it with environment
+// The controller deploys one runtime worker per deployment (a channel's production or sandbox) and configures it with environment
 // variables (the names below). The worker downloads and verifies the plan from artifact storage, serves
 // the channel's invocations, and reports what it serves with Observation messages, which the controller
-// records as the channel's observed deployment state.
+// records as the deployment's observed state.
 package workers
 
 import (
@@ -13,6 +13,7 @@ import (
 
 // Environment variables of a runtime worker. They mirror com.gruent.runtime.RuntimeConfig.
 const (
+	EnvDeploymentID   = "GRUENT_DEPLOYMENT_ID"
 	EnvChannelID      = "GRUENT_CHANNEL_ID"
 	EnvPlanKey        = "GRUENT_PLAN_KEY"
 	EnvPlanVersion    = "GRUENT_PLAN_VERSION"
@@ -45,21 +46,24 @@ const (
 	StatusStopped = "stopped"
 )
 
-// ObservationSubjects matches every channel's observation subject.
+// ObservationSubjects matches every worker's observation subject.
 const ObservationSubjects = "gruent.v1.runtime.observations.*"
 
-// ObservationSubject returns the NATS subject that a channel's runtime workers report to.
-func ObservationSubject(channelID string) string {
-	return fmt.Sprintf("gruent.v1.runtime.observations.%s", channelID)
+// ObservationSubject returns the NATS subject that a deployment's runtime worker reports to. Workers
+// without a deployment ID report to their channel ID instead.
+func ObservationSubject(deploymentID string) string {
+	return fmt.Sprintf("gruent.v1.runtime.observations.%s", deploymentID)
 }
 
 // Observation is a runtime worker's report about the plan version it serves.
 type Observation struct {
-	APIVersion  string    `json:"apiVersion"`
-	Kind        string    `json:"kind"`
-	ChannelID   string    `json:"channelId"`
-	PlanVersion string    `json:"planVersion"`
-	Status      string    `json:"status"`
-	Message     string    `json:"message,omitempty"`
-	ObservedAt  time.Time `json:"observedAt"`
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	// DeploymentID is empty for workers deployed before deployments had IDs.
+	DeploymentID string    `json:"deploymentId,omitempty"`
+	ChannelID    string    `json:"channelId"`
+	PlanVersion  string    `json:"planVersion"`
+	Status       string    `json:"status"`
+	Message      string    `json:"message,omitempty"`
+	ObservedAt   time.Time `json:"observedAt"`
 }

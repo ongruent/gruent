@@ -15,6 +15,7 @@ import (
 
 // memoryStore implements Store in memory, with the same semantics as the Postgres queries.
 type memoryStore struct {
+	// By deployment ID, which is "<channel ID>-<environment>".
 	states    map[string]State
 	artifacts map[string]bool
 }
@@ -23,10 +24,15 @@ func newMemoryStore() *memoryStore {
 	return &memoryStore{states: map[string]State{}, artifacts: map[string]bool{}}
 }
 
-func (m *memoryStore) state(channelID, spaceID string) State {
-	state, ok := m.states[channelID]
+func deploymentID(channelID, environment string) string {
+	return channelID + "-" + environment
+}
+
+func (m *memoryStore) state(channelID, environment, spaceID string) State {
+	id := deploymentID(channelID, environment)
+	state, ok := m.states[id]
 	if !ok {
-		state = State{ChannelID: channelID, SpaceID: spaceID, ObservedStatus: ObservedUnknown}
+		state = State{ID: id, Environment: environment, ChannelID: channelID, SpaceID: spaceID, ObservedStatus: ObservedUnknown}
 	}
 	return state
 }
@@ -39,7 +45,7 @@ func (m *memoryStore) RecordPrepared(_ context.Context, p Prepared) (State, erro
 		reference := p.artifact(kind)
 		return &ArtifactRef{Version: reference.Version, StorageKey: reference.Key}
 	}
-	state := m.state(p.ChannelID, p.SpaceID)
+	state := m.state(p.ChannelID, p.Environment, p.SpaceID)
 	state.DesiredState = DesiredPublished
 	state.Plan = ref(plan.ArtifactPlan)
 	state.DependencyBundle = ref(plan.ArtifactDependencyBundle)
@@ -49,30 +55,60 @@ func (m *memoryStore) RecordPrepared(_ context.Context, p Prepared) (State, erro
 	state.MaxConcurrentExecutions = p.Policies.Runtime.Concurrency.MaxConcurrentExecutions
 	state.MaxQueuedExecutions = p.Policies.Runtime.Concurrency.MaxQueuedExecutions
 	state.PreparationStatus, state.PreparationErrorStage, state.PreparationError = PreparationReady, "", ""
-	m.states[p.ChannelID] = state
+	m.states[state.ID] = state
 	return state, nil
 }
 
 func (m *memoryStore) RecordFailure(_ context.Context, f Failure) (State, error) {
-	state := m.state(f.ChannelID, f.SpaceID)
+	state := m.state(f.ChannelID, f.Environment, f.SpaceID)
 	state.DesiredState = DesiredPublished
 	state.PreparationStatus, state.PreparationErrorStage, state.PreparationError = PreparationFailed, f.Stage, f.Message
-	m.states[f.ChannelID] = state
+	m.states[state.ID] = state
 	return state, nil
 }
 
-func (m *memoryStore) SetUnpublished(_ context.Context, channelID string) (State, error) {
-	state, ok := m.states[channelID]
+func (m *memoryStore) SetUnpublished(_ context.Context, channelID, environment string) (State, error) {
+	state, ok := m.states[deploymentID(channelID, environment)]
 	if !ok {
 		return State{}, ErrNotFound
 	}
 	state.DesiredState = DesiredUnpublished
-	m.states[channelID] = state
+	m.states[state.ID] = state
 	return state, nil
 }
 
-func (m *memoryStore) Get(_ context.Context, channelID string) (State, error) {
-	state, ok := m.states[channelID]
+func (m *memoryStore) Get(ctx context.Context, channelID, environment string) (State, error) {
+	return m.GetByID(ctx, deploymentID(channelID, environment))
+}
+
+func (m *memoryStore) List(_ context.Context, channelID string) ([]State, error) {
+	var states []State
+	for _, environment := range []string{EnvironmentProduction, EnvironmentSandbox} {
+		if state, ok := m.states[deploymentID(channelID, environment)]; ok {
+			states = append(states, state)
+		}
+	}
+	return states, nil
+}
+
+func (m *memoryStore) AssignWorker(_ context.Context, id, worker string) (State, error) {
+	state, ok := m.states[id]
+	if !ok {
+		return State{}, ErrNotFound
+	}
+	state.Worker = worker
+	m.states[id] = state
+	return state, nil
+}
+
+func (m *memoryStore) DeleteAll(_ context.Context, channelID string) error {
+	delete(m.states, deploymentID(channelID, EnvironmentProduction))
+	delete(m.states, deploymentID(channelID, EnvironmentSandbox))
+	return nil
+}
+
+func (m *memoryStore) GetByID(_ context.Context, id string) (State, error) {
+	state, ok := m.states[id]
 	if !ok {
 		return State{}, ErrNotFound
 	}
@@ -84,12 +120,12 @@ func (m *memoryStore) ArtifactExists(_ context.Context, channelID, kind, version
 }
 
 func (m *memoryStore) RecordObserved(_ context.Context, o Observation) (State, error) {
-	state, ok := m.states[o.ChannelID]
+	state, ok := m.states[o.DeploymentID]
 	if !ok {
 		return State{}, ErrNotFound
 	}
 	state.ObservedStatus, state.ObservedVersion, state.ObservedMessage = o.Status, o.Version, o.Message
-	m.states[o.ChannelID] = state
+	m.states[state.ID] = state
 	return state, nil
 }
 
@@ -145,7 +181,7 @@ func newService(config []byte) (*Service, *artifacts.MemoryStore, *memoryStore, 
 
 func TestPublishRecordsDesiredStateWithoutObservingIt(t *testing.T) {
 	service, files, _, _ := newService(timerChannel(256))
-	state, err := service.Publish(context.Background(), "c1")
+	state, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +240,7 @@ func TestPublishRecordsDesiredStateWithoutObservingIt(t *testing.T) {
 	// signature are rewritten, with the same content.
 	puts := files.Puts
 	entry := string(files.Objects[routing.EntryKey("c1")])
-	again, err := service.Publish(context.Background(), "c1")
+	again, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,13 +251,13 @@ func TestPublishRecordsDesiredStateWithoutObservingIt(t *testing.T) {
 
 func TestCompileFailureKeepsLastPreparedVersion(t *testing.T) {
 	service, _, _, source := newService(timerChannel(256))
-	prepared, err := service.Publish(context.Background(), "c1")
+	prepared, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	source["c1"] = timerChannel(1) // below the minimum memory budget
-	state, err := service.Publish(context.Background(), "c1")
+	state, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
 	var preparationErr *PreparationError
 	var compileErr *compiler.Error
 	if !errors.As(err, &preparationErr) || preparationErr.Stage != StageCompile || !errors.As(err, &compileErr) {
@@ -238,7 +274,7 @@ func TestCompileFailureKeepsLastPreparedVersion(t *testing.T) {
 func TestUploadFailureIsRecorded(t *testing.T) {
 	service, files, _, _ := newService(timerChannel(256))
 	files.Err = errors.New("storage unavailable")
-	state, err := service.Publish(context.Background(), "c1")
+	state, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
 	var preparationErr *PreparationError
 	if !errors.As(err, &preparationErr) || preparationErr.Stage != StageUpload {
 		t.Fatalf("expected an upload failure, got %v", err)
@@ -250,30 +286,30 @@ func TestUploadFailureIsRecorded(t *testing.T) {
 
 func TestPublishUnknownChannel(t *testing.T) {
 	service, _, _, _ := newService(timerChannel(256))
-	if _, err := service.Publish(context.Background(), "missing"); !errors.Is(err, ErrNotFound) {
+	if _, err := service.Publish(context.Background(), "missing", EnvironmentProduction); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
 
 func TestRecordObserved(t *testing.T) {
 	service, _, _, _ := newService(timerChannel(256))
-	state, err := service.Publish(context.Background(), "c1")
+	state, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	var invalid *InvalidObservationError
-	if _, err := service.RecordObserved(context.Background(), Observation{ChannelID: "c1", Status: "running", Version: state.DesiredVersion()}); !errors.As(err, &invalid) {
+	if _, err := service.RecordObserved(context.Background(), Observation{DeploymentID: state.ID, Status: "running", Version: state.DesiredVersion()}); !errors.As(err, &invalid) {
 		t.Fatalf("expected an unknown status to be rejected, got %v", err)
 	}
-	if _, err := service.RecordObserved(context.Background(), Observation{ChannelID: "c1", Status: ObservedApplied}); !errors.As(err, &invalid) {
+	if _, err := service.RecordObserved(context.Background(), Observation{DeploymentID: state.ID, Status: ObservedApplied}); !errors.As(err, &invalid) {
 		t.Fatalf("expected an applied report without a version to be rejected, got %v", err)
 	}
-	if _, err := service.RecordObserved(context.Background(), Observation{ChannelID: "c1", Status: ObservedApplied, Version: "sha256:other"}); !errors.As(err, &invalid) {
+	if _, err := service.RecordObserved(context.Background(), Observation{DeploymentID: state.ID, Status: ObservedApplied, Version: "sha256:other"}); !errors.As(err, &invalid) {
 		t.Fatalf("expected an unprepared version to be rejected, got %v", err)
 	}
 
-	observed, err := service.RecordObserved(context.Background(), Observation{ChannelID: "c1", Status: ObservedApplied, Version: state.DesiredVersion()})
+	observed, err := service.RecordObserved(context.Background(), Observation{DeploymentID: state.ID, Status: ObservedApplied, Version: state.DesiredVersion()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +317,7 @@ func TestRecordObserved(t *testing.T) {
 		t.Fatalf("expected the acknowledged desired version to converge: %+v", observed)
 	}
 
-	unpublished, err := service.Unpublish(context.Background(), "c1")
+	unpublished, err := service.Unpublish(context.Background(), "c1", EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +342,7 @@ func TestCompileDraftDoesNotPublish(t *testing.T) {
 
 	// The draft compiles to the version Publish produces for the same configuration.
 	published, _, _, _ := newService(timerChannel(512))
-	state, err := published.Publish(context.Background(), "c1")
+	state, err := published.Publish(context.Background(), "c1", EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}

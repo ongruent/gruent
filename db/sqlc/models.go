@@ -243,6 +243,9 @@ type AppChannelDeployment struct {
 	ObservedAt                 pgtype.Timestamptz `json:"observed_at"`
 	CreatedAt                  time.Time          `json:"created_at"`
 	UpdatedAt                  time.Time          `json:"updated_at"`
+	ID                         string             `json:"id"`
+	Environment                string             `json:"environment"`
+	WorkerID                   *string            `json:"worker_id"`
 }
 
 type AppChannelVersion struct {
@@ -328,6 +331,12 @@ type AppPermission struct {
 	UpdatedAt      time.Time `json:"updated_at"`
 	CreatedBy      string    `json:"created_by"`
 	UpdatedBy      string    `json:"updated_by"`
+}
+
+type AppRuntimeWorker struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"created_at"`
 }
 
 type AppSession struct {

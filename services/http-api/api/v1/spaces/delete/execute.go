@@ -4,9 +4,11 @@ import (
 	"fmt"
 
 	"github.com/gofiber/fiber/v2"
-	gruenthttp "github.com/ongruent/gruent/libs/http"
-	"github.com/ongruent/gruent/services/http-api/services/sqlc"
 	"github.com/jackc/pgx/v5"
+	gruenthttp "github.com/ongruent/gruent/libs/http"
+	"github.com/ongruent/gruent/services/http-api/config"
+	"github.com/ongruent/gruent/services/http-api/services/controller"
+	"github.com/ongruent/gruent/services/http-api/services/sqlc"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -61,6 +63,35 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		response := gruenthttp.NewErrorResponse([]any{"unpublish or delete all channels in this space before deleting the space"})
 		responseJson, _ := response.MarshalJson()
 		return nil, fiber.NewError(fiber.StatusConflict, string(responseJson))
+	}
+
+	// Remove the workers of the space's channels, e.g. running sandboxes, before anything is deleted
+	dbCtx, dbSpan = otel.Tracer("sqlc").Start(request.Context, "List channels")
+	channels, err := sqlc.Queries.ListChannels(dbCtx, spaceId)
+	if err != nil {
+		dbSpan.SetAttributes(
+			attribute.String("error.type", "database"),
+			attribute.String("error.message", fmt.Sprintf("error getting channels from the database: %s", err)),
+		)
+		dbSpan.End()
+		return nil, err
+	}
+	dbSpan.End()
+
+	channelIds := make([]string, 0, len(channels))
+	for _, channel := range channels {
+		channelIds = append(channelIds, channel.ID)
+	}
+	if err := controller.DeleteDeployments(request.Context, config.EnvConf.ControllerGrpcServiceUrl, channelIds...); err != nil {
+		request.Span.SetAttributes(
+			attribute.String("error.type", "grpc_request"),
+			attribute.String("error.message", err.Error()),
+		)
+		response := gruenthttp.NewErrorResponse([]any{
+			"Could not stop the channels in this space at this time. Please try again.",
+		})
+		responseJson, _ := response.MarshalJson()
+		return nil, fiber.NewError(fiber.StatusServiceUnavailable, string(responseJson))
 	}
 
 	// Delete models

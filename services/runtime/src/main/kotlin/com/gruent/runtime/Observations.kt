@@ -10,13 +10,15 @@ import java.time.Instant
 
 /**
  * A runtime's report about the plan version it serves (`workers.Observation` in libs/engine/workers). The
- * controller records it as the channel's observed state; it is the only way a channel becomes
+ * controller records it as the deployment's observed state; it is the only way a channel becomes
  * `PUBLISHED`.
  */
 @Serializable
 data class Observation(
     val apiVersion: String = "gruent.com/v1",
     val kind: String = "RuntimeObservation",
+    /** Null if the worker was deployed without a deployment ID. */
+    val deploymentId: String? = null,
     val channelId: String,
     val planVersion: String,
     /** [APPLIED], [FAILED] or [STOPPED]. */
@@ -30,7 +32,8 @@ data class Observation(
         const val FAILED = "failed"
         const val STOPPED = "stopped"
 
-        fun subject(channelId: String) = "gruent.v1.runtime.observations.$channelId"
+        /** [id] is the deployment ID, or the channel ID of a worker without one. */
+        fun subject(id: String) = "gruent.v1.runtime.observations.$id"
     }
 }
 
@@ -39,12 +42,14 @@ class ObservationReporter(
     private val bus: MessageBus,
     private val channelId: String,
     private val planVersion: String,
+    private val deploymentId: String? = null,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val log = LoggerFactory.getLogger(ObservationReporter::class.java)
 
     fun report(status: String, message: String = "") {
         val observation = Observation(
+            deploymentId = deploymentId,
             channelId = channelId,
             planVersion = planVersion,
             status = status,
@@ -53,7 +58,7 @@ class ObservationReporter(
         )
         try {
             bus.publish(
-                Observation.subject(channelId),
+                Observation.subject(deploymentId ?: channelId),
                 InvocationJson.encodeToString(Observation.serializer(), observation).toByteArray()
             )
             bus.flush()

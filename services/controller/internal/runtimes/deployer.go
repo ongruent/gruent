@@ -1,11 +1,14 @@
 // Package runtimes deploys runtime workers to Kubernetes.
 //
-// Every published channel gets a dedicated worker: a Deployment named channel-<channel ID> in the runtime
-// namespace, with one replica. The worker's environment names the plan's storage key and version (see
+// Every deployment of a channel (its production or its sandbox) gets a dedicated worker: a Kubernetes
+// Deployment named deployment-<deployment ID> in the runtime namespace, with one replica. The worker's environment names the plan's storage key and version (see
 // libs/engine/workers); everything else it needs comes from the plan. Publishing a new version changes the
 // pod template, and the Recreate strategy stops the old worker before the new one starts, which is the
 // plan's "replace" publish strategy: the old worker drains its in-flight executions within the
 // termination grace period. Unpublishing deletes the Deployment.
+//
+// Workers deployed before channels had several deployments are named channel-<channel ID> and select their
+// pods by channel. They keep running until their channel is published again, which replaces them.
 //
 // Credentials for artifact storage are kept in one Secret (runtime-artifact-storage) that the controller
 // applies to the runtime namespace, and Vault credentials, with which workers resolve the secrets of their
@@ -23,14 +26,16 @@ import (
 
 // Labels of runtime worker objects.
 //
-// The gruent.com/ keys are stable technical identities, independent of the marketing domain. LabelChannel is
+// The gruent.com/ keys are stable technical identities, independent of the marketing domain. LabelDeployment is
 // part of each Deployment's spec.selector, which Kubernetes treats as immutable: changing the key would make
 // every apply to an existing worker Deployment fail.
 const (
-	LabelComponent = "app.kubernetes.io/component"
-	LabelManagedBy = "app.kubernetes.io/managed-by"
-	LabelChannel   = "gruent.com/channel-id"
-	LabelSpace     = "gruent.com/space-id"
+	LabelComponent   = "app.kubernetes.io/component"
+	LabelManagedBy   = "app.kubernetes.io/managed-by"
+	LabelDeployment  = "gruent.com/deployment-id"
+	LabelEnvironment = "gruent.com/environment"
+	LabelChannel     = "gruent.com/channel-id"
+	LabelSpace       = "gruent.com/space-id"
 	// AnnotationPlanVersion records the plan version a worker runs.
 	AnnotationPlanVersion = "gruent.com/plan-version"
 	ComponentName         = "runtime-worker"
@@ -79,13 +84,17 @@ type Config struct {
 	TerminationGraceSeconds int
 }
 
-// Worker is what the controller deploys for a published channel.
+// Worker is what the controller deploys for a deployment.
 type Worker struct {
-	ChannelID   string
-	SpaceID     string
-	PlanVersion string
-	PlanKey     string
-	MemoryMiB   int
+	// Name is the name of the worker's Kubernetes Deployment (see WorkerName).
+	Name         string
+	DeploymentID string
+	Environment  string
+	ChannelID    string
+	SpaceID      string
+	PlanVersion  string
+	PlanKey      string
+	MemoryMiB    int
 }
 
 // Deployer applies and deletes runtime workers.
@@ -94,13 +103,23 @@ type Deployer struct {
 	Config Config
 }
 
-// DeploymentName returns the name of a channel's worker Deployment. Channel IDs are alphanumeric, but
-// object names must be lowercase.
-func DeploymentName(channelID string) string {
-	return "channel-" + strings.ToLower(channelID)
+// WorkerName returns the name of a deployment's own worker. Deployment IDs are lowercase hex, so they are
+// valid in object names.
+func WorkerName(deploymentID string) string {
+	return "deployment-" + deploymentID
 }
 
-// Deploy applies the channel's worker for the plan version.
+// legacyWorkerPrefix starts the names of workers that are named after their channel. Migration
+// 00006_deployment_environments recorded them.
+const legacyWorkerPrefix = "channel-"
+
+// IsLegacyWorker reports whether a worker is named after its channel. Such workers have an immutable
+// selector on the channel ID and report observations without a deployment ID.
+func IsLegacyWorker(name string) bool {
+	return strings.HasPrefix(name, legacyWorkerPrefix)
+}
+
+// Deploy applies the deployment's worker for the plan version.
 func (d *Deployer) Deploy(ctx context.Context, worker Worker) error {
 	namespace := d.Config.Namespace
 	if err := d.Kube.Apply(ctx, fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", namespace, StorageSecretName), d.storageSecret()); err != nil {
@@ -111,16 +130,15 @@ func (d *Deployer) Deploy(ctx context.Context, worker Worker) error {
 			return fmt.Errorf("apply vault secret: %w", err)
 		}
 	}
-	name := DeploymentName(worker.ChannelID)
-	if err := d.Kube.Apply(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", namespace, name), d.deployment(worker)); err != nil {
+	if err := d.Kube.Apply(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", namespace, worker.Name), d.deployment(worker)); err != nil {
 		return fmt.Errorf("apply runtime worker: %w", err)
 	}
 	return nil
 }
 
-// Remove deletes the channel's worker. A channel without a worker is not an error.
-func (d *Deployer) Remove(ctx context.Context, channelID string) error {
-	path := fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", d.Config.Namespace, DeploymentName(channelID))
+// Remove deletes a worker by name. A missing worker is not an error.
+func (d *Deployer) Remove(ctx context.Context, name string) error {
+	path := fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", d.Config.Namespace, name)
 	if err := d.Kube.Delete(ctx, path); err != nil {
 		return fmt.Errorf("delete runtime worker: %w", err)
 	}
@@ -164,12 +182,13 @@ func (d *Deployer) vaultSecret() object {
 }
 
 func (d *Deployer) deployment(worker Worker) object {
-	name := DeploymentName(worker.ChannelID)
 	labels := object{
-		LabelComponent: ComponentName,
-		LabelManagedBy: FieldManager,
-		LabelChannel:   worker.ChannelID,
-		LabelSpace:     worker.SpaceID,
+		LabelComponent:   ComponentName,
+		LabelManagedBy:   FieldManager,
+		LabelDeployment:  worker.DeploymentID,
+		LabelEnvironment: worker.Environment,
+		LabelChannel:     worker.ChannelID,
+		LabelSpace:       worker.SpaceID,
 	}
 	value := func(name, value string) object { return object{"name": name, "value": value} }
 	fromSecret := func(name string) object {
@@ -179,6 +198,7 @@ func (d *Deployer) deployment(worker Worker) object {
 		return object{"name": name, "valueFrom": object{"secretKeyRef": object{"name": VaultSecretName, "key": name}}}
 	}
 	env := []object{
+		value(workers.EnvDeploymentID, worker.DeploymentID),
 		value(workers.EnvChannelID, worker.ChannelID),
 		value(workers.EnvPlanKey, worker.PlanKey),
 		value(workers.EnvPlanVersion, worker.PlanVersion),
@@ -209,7 +229,7 @@ func (d *Deployer) deployment(worker Worker) object {
 		"apiVersion": "apps/v1",
 		"kind":       "Deployment",
 		"metadata": object{
-			"name":      name,
+			"name":      worker.Name,
 			"namespace": d.Config.Namespace,
 			"labels":    labels,
 			"annotations": object{
@@ -218,7 +238,7 @@ func (d *Deployer) deployment(worker Worker) object {
 		},
 		"spec": object{
 			"replicas": 1,
-			"selector": object{"matchLabels": object{LabelChannel: worker.ChannelID, LabelComponent: ComponentName}},
+			"selector": object{"matchLabels": object{LabelDeployment: worker.DeploymentID, LabelComponent: ComponentName}},
 			// Versions never run side by side (publish strategy "replace").
 			"strategy": object{"type": "Recreate"},
 			"template": object{
