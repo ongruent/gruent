@@ -39,7 +39,7 @@ class HttpChannelTest {
   /** An invocation as the Go ingress encodes it (`routing.HTTPInvocation`). */
   private fun invocationJson(body: String, contentType: String = "application/json") = """
     {
-      "apiVersion": "gruent.com/v1",
+      "apiVersion": "gruent.io/v1",
       "kind": "Invocation",
       "id": "inv-${System.nanoTime()}",
       "metadata": {"orgId": "org1", "spaceId": "space1", "channelId": "$CHANNEL_ID"},

@@ -35,9 +35,9 @@ fun main() {
     exitProcess(2)
   }
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  val bus: MessageBus = config.natsUrl?.let { NatsMessageBus.connect(it, "runtime-${config.channelId}", scope) }
+  val bus: MessageBus = config.natsUrl?.let { NatsMessageBus.connect(it, "runtime-${config.deploymentId}", scope) }
     ?: InMemoryMessageBus(scope).also { log.warn("${RuntimeConfig.NATS_URL} is not set; invocations only flow within this process") }
-  val reporter = ObservationReporter(bus, config.channelId, config.planVersion)
+  val reporter = ObservationReporter(bus, config.deploymentId, config.channelId, config.planVersion)
 
   val plan = try {
     loadPlan(config)

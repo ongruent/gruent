@@ -59,21 +59,36 @@ func TestChannelStatus(t *testing.T) {
 }
 
 type fakeDeployments struct {
-	state  deployments.State
-	result *compiler.Result
-	err    error
+	// environment receives the environment of the last call, if set.
+	environment *string
+	state       deployments.State
+	result      *compiler.Result
+	err         error
 }
 
-func (f fakeDeployments) Publish(context.Context, string) (deployments.State, error) {
+func (f fakeDeployments) Publish(_ context.Context, _, environment string) (deployments.State, error) {
+	if f.environment != nil {
+		*f.environment = environment
+	}
 	return f.state, f.err
 }
 
-func (f fakeDeployments) Unpublish(context.Context, string) (deployments.State, error) {
+func (f fakeDeployments) Unpublish(_ context.Context, _, environment string) (deployments.State, error) {
+	if f.environment != nil {
+		*f.environment = environment
+	}
 	return f.state, f.err
 }
 
-func (f fakeDeployments) Status(context.Context, string) (deployments.State, error) {
+func (f fakeDeployments) Status(_ context.Context, _, environment string) (deployments.State, error) {
+	if f.environment != nil {
+		*f.environment = environment
+	}
 	return f.state, f.err
+}
+
+func (f fakeDeployments) DeleteDeployments(context.Context, string) error {
+	return f.err
 }
 
 func (f fakeDeployments) CompileDraft(context.Context, deployments.DraftRequest) (*compiler.Result, error) {
@@ -112,6 +127,56 @@ func TestPublishErrors(t *testing.T) {
 				t.Fatalf("got %v, want %v (%v)", got, tc.want, err)
 			}
 		})
+	}
+}
+
+func TestRequestsSelectAnEnvironment(t *testing.T) {
+	ctx := context.Background()
+	var got string
+	server := newControllerGRPC(fakeDeployments{environment: &got, state: deployments.State{ID: "d1", Environment: deployments.EnvironmentSandbox}})
+	calls := map[string]func(pb.Environment) (*pb.Deployment, error){
+		"publish": func(environment pb.Environment) (*pb.Deployment, error) {
+			response, err := server.Publish(ctx, &pb.PublishRequest{ChannelId: "c1", Environment: environment})
+			return response.GetDeployment(), err
+		},
+		"unpublish": func(environment pb.Environment) (*pb.Deployment, error) {
+			response, err := server.Unpublish(ctx, &pb.UnpublishRequest{ChannelId: "c1", Environment: environment})
+			return response.GetDeployment(), err
+		},
+		"status": func(environment pb.Environment) (*pb.Deployment, error) {
+			response, err := server.Status(ctx, &pb.StatusRequest{ChannelId: "c1", Environment: environment})
+			return response.GetDeployment(), err
+		},
+	}
+	for name, call := range calls {
+		t.Run(name, func(t *testing.T) {
+			for environment, want := range map[pb.Environment]string{
+				pb.Environment_ENVIRONMENT_UNSPECIFIED: deployments.EnvironmentProduction,
+				pb.Environment_ENVIRONMENT_PRODUCTION:  deployments.EnvironmentProduction,
+				pb.Environment_ENVIRONMENT_SANDBOX:     deployments.EnvironmentSandbox,
+			} {
+				deployment, err := call(environment)
+				if err != nil || got != want {
+					t.Fatalf("%v selected %q, want %q (%v)", environment, got, want, err)
+				}
+				if deployment.GetId() != "d1" || deployment.GetEnvironment() != pb.Environment_ENVIRONMENT_SANDBOX {
+					t.Fatalf("the deployment is not identified: %v", deployment)
+				}
+			}
+			if _, err := call(pb.Environment(9)); status.Code(err) != codes.InvalidArgument {
+				t.Fatalf("got %v, want InvalidArgument", err)
+			}
+		})
+	}
+}
+
+func TestDeleteDeployments(t *testing.T) {
+	server := newControllerGRPC(fakeDeployments{})
+	if _, err := server.DeleteDeployments(context.Background(), &pb.DeleteDeploymentsRequest{ChannelId: "c1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.DeleteDeployments(context.Background(), &pb.DeleteDeploymentsRequest{}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("got %v, want InvalidArgument", err)
 	}
 }
 

@@ -14,22 +14,31 @@ SELECT EXISTS (
 
 -- name: GetChannelDeployment :one
 SELECT * FROM app.channel_deployments
-WHERE channel_id = $1;
+WHERE channel_id = $1 AND environment = $2;
+
+-- name: GetChannelDeploymentByID :one
+SELECT * FROM app.channel_deployments
+WHERE id = $1;
+
+-- name: ListChannelDeployments :many
+SELECT * FROM app.channel_deployments
+WHERE channel_id = $1
+ORDER BY environment;
 
 -- name: RecordChannelDeploymentPrepared :one
 INSERT INTO app.channel_deployments (
-  channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version,
+  channel_id, environment, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version,
   dependency_bundle_storage_key, routing_version,
   routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions,
   max_queued_executions, preparation_status, prepared_at
 ) VALUES (
-  sqlc.arg(channel_id), sqlc.arg(space_id), 'published', sqlc.arg(desired_version),
+  sqlc.arg(channel_id), sqlc.arg(environment), sqlc.arg(space_id), 'published', sqlc.arg(desired_version),
   sqlc.arg(plan_storage_key), sqlc.arg(dependency_bundle_version),
   sqlc.arg(dependency_bundle_storage_key), sqlc.arg(routing_version), sqlc.arg(routing_storage_key),
   sqlc.arg(memory_mib), sqlc.arg(memory_reservation_mib), sqlc.arg(max_concurrent_executions),
   sqlc.arg(max_queued_executions), 'ready', NOW()
 )
-ON CONFLICT (channel_id) DO UPDATE
+ON CONFLICT (channel_id, environment) DO UPDATE
 SET desired_state = 'published',
     desired_version = EXCLUDED.desired_version,
     plan_storage_key = EXCLUDED.plan_storage_key,
@@ -51,12 +60,12 @@ RETURNING *;
 -- name: RecordChannelDeploymentFailed :one
 -- Keeps the last prepared version and its artifacts as the desired version.
 INSERT INTO app.channel_deployments (
-  channel_id, space_id, desired_state, preparation_status, preparation_error_stage, preparation_error
+  channel_id, environment, space_id, desired_state, preparation_status, preparation_error_stage, preparation_error
 ) VALUES (
-  sqlc.arg(channel_id), sqlc.arg(space_id), 'published', 'failed', sqlc.arg(preparation_error_stage),
+  sqlc.arg(channel_id), sqlc.arg(environment), sqlc.arg(space_id), 'published', 'failed', sqlc.arg(preparation_error_stage),
   sqlc.arg(preparation_error)
 )
-ON CONFLICT (channel_id) DO UPDATE
+ON CONFLICT (channel_id, environment) DO UPDATE
 SET desired_state = 'published',
     preparation_status = 'failed',
     preparation_error_stage = EXCLUDED.preparation_error_stage,
@@ -68,7 +77,7 @@ RETURNING *;
 UPDATE app.channel_deployments
 SET desired_state = 'unpublished',
     updated_at = NOW()
-WHERE channel_id = $1
+WHERE channel_id = $1 AND environment = $2
 RETURNING *;
 
 -- name: RecordChannelDeploymentObserved :one
@@ -78,5 +87,32 @@ SET observed_status = sqlc.arg(observed_status),
     observed_message = sqlc.narg(observed_message),
     observed_at = NOW(),
     updated_at = NOW()
-WHERE channel_id = sqlc.arg(channel_id)
+WHERE id = sqlc.arg(id)
 RETURNING *;
+
+-- name: SetChannelDeploymentWorker :one
+UPDATE app.channel_deployments
+SET worker_id = sqlc.arg(worker_id),
+    updated_at = NOW()
+WHERE id = sqlc.arg(id)
+RETURNING *;
+
+-- name: DeleteChannelDeployments :exec
+DELETE FROM app.channel_deployments
+WHERE channel_id = $1;
+
+-- name: UpsertRuntimeWorker :one
+-- The no-op update makes the statement return the worker if it exists. A worker never changes environment.
+INSERT INTO app.runtime_workers (name, environment) VALUES ($1, $2)
+ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+RETURNING *;
+
+-- name: GetRuntimeWorker :one
+SELECT * FROM app.runtime_workers
+WHERE id = $1;
+
+-- name: DeleteUnusedRuntimeWorker :exec
+-- Keeps a worker that still runs a deployment.
+DELETE FROM app.runtime_workers w
+WHERE w.id = $1
+  AND NOT EXISTS (SELECT 1 FROM app.channel_deployments d WHERE d.worker_id = w.id);

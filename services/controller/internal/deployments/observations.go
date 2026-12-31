@@ -3,7 +3,6 @@ package deployments
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/ongruent/gruent/libs/engine/workers"
@@ -19,22 +18,23 @@ func (s *Service) HandleObservation(ctx context.Context, data []byte) (State, er
 	if err := json.Unmarshal(data, &observation); err != nil {
 		return State{}, &InvalidObservationError{Reason: fmt.Sprintf("decode: %v", err)}
 	}
-	if observation.Kind != workers.KindObservation || observation.ChannelID == "" {
+	if observation.Kind != workers.KindObservation || observation.DeploymentID == "" || observation.ChannelID == "" {
 		return State{}, &InvalidObservationError{Reason: "not a runtime observation"}
 	}
-	if observation.Status == workers.StatusStopped {
-		state, err := s.Store.Get(ctx, observation.ChannelID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return State{}, err
-		}
-		if err == nil && state.DesiredState == DesiredPublished && state.DesiredVersion() != observation.PlanVersion {
-			return state, nil
-		}
+	state, err := s.Store.GetByID(ctx, observation.DeploymentID)
+	if err != nil {
+		return State{}, err
+	}
+	if state.ChannelID != observation.ChannelID {
+		return State{}, &InvalidObservationError{Reason: fmt.Sprintf("deployment %s does not belong to channel %s", state.ID, observation.ChannelID)}
+	}
+	if observation.Status == workers.StatusStopped && state.DesiredState == DesiredPublished && state.DesiredVersion() != observation.PlanVersion {
+		return state, nil
 	}
 	return s.RecordObserved(ctx, Observation{
-		ChannelID: observation.ChannelID,
-		Status:    observation.Status,
-		Version:   observation.PlanVersion,
-		Message:   observation.Message,
+		DeploymentID: state.ID,
+		Status:       observation.Status,
+		Version:      observation.PlanVersion,
+		Message:      observation.Message,
 	})
 }

@@ -4,12 +4,16 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"os"
+	"reflect"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcdb "github.com/ongruent/gruent/db/sqlc"
 	"github.com/ongruent/gruent/services/controller/internal/artifacts"
+	"github.com/ongruent/gruent/services/controller/internal/runtimes"
 )
 
 // TestIntegration publishes a channel against a migrated Postgres database. It runs only when
@@ -63,7 +67,7 @@ func TestIntegration(t *testing.T) {
 	channels := &PostgresChannels{Queries: queries}
 	service := &Service{Channels: channels, Resolver: channels, Artifacts: store, Signer: testSigner(), Store: &PostgresStore{Pool: pool}}
 
-	state, err := service.Publish(ctx, channelID)
+	state, err := service.Publish(ctx, channelID, EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,12 +81,12 @@ func TestIntegration(t *testing.T) {
 	if _, err := queries.UpdateChannelConfig(ctx, channelID, timerChannel(1), "test"); err != nil {
 		t.Fatal(err)
 	}
-	failed, err := service.Publish(ctx, channelID)
+	failed, err := service.Publish(ctx, channelID, EnvironmentProduction)
 	if err == nil || failed.PreparationStatus != PreparationFailed || failed.DesiredVersion() != state.DesiredVersion() {
 		t.Fatalf("expected a recorded compile failure that keeps the desired version, got %+v (%v)", failed, err)
 	}
 
-	observed, err := service.RecordObserved(ctx, Observation{ChannelID: channelID, Status: ObservedApplied, Version: state.DesiredVersion()})
+	observed, err := service.RecordObserved(ctx, Observation{DeploymentID: state.ID, Status: ObservedApplied, Version: state.DesiredVersion()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,9 +94,56 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("observation was not recorded: %+v", observed)
 	}
 
-	unpublished, err := service.Unpublish(ctx, channelID)
+	// A sandbox is a separate row with a separate worker.
+	if _, err := queries.UpdateChannelConfig(ctx, channelID, timerChannel(512), "test"); err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeRuntimes{workers: map[string]runtimes.Worker{}}
+	service.Runtimes = fake
+	sandbox, err := service.Publish(ctx, channelID, EnvironmentSandbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sandbox.ID == state.ID || sandbox.Environment != EnvironmentSandbox || sandbox.Worker != runtimes.WorkerName(sandbox.ID) {
+		t.Fatalf("unexpected sandbox: %+v", sandbox)
+	}
+	// The database keeps deployments off workers of another environment.
+	var constraint *pgconn.PgError
+	if _, err := service.Store.AssignWorker(ctx, state.ID, sandbox.Worker); !errors.As(err, &constraint) || constraint.Code != "23503" {
+		t.Fatalf("expected a foreign key violation, got %v", err)
+	}
+	if _, err := service.Unpublish(ctx, channelID, EnvironmentSandbox); err != nil {
+		t.Fatal(err)
+	}
+	if production, err := service.Status(ctx, channelID, EnvironmentProduction); err != nil || !reflect.DeepEqual(production, observed) {
+		t.Fatalf("the sandbox changed production: %+v, want %+v (%v)", production, observed, err)
+	}
+
+	republished, err := service.Publish(ctx, channelID, EnvironmentProduction)
+	if err != nil || republished.ID != state.ID || republished.Worker != runtimes.WorkerName(state.ID) {
+		t.Fatalf("unexpected production deployment: %+v (%v)", republished, err)
+	}
+	workerCount := func() (count int) {
+		names := []string{republished.Worker, sandbox.Worker}
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM app.runtime_workers WHERE name = ANY($1)", names).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	if count := workerCount(); count != 2 {
+		t.Fatalf("got %d recorded workers, want 2", count)
+	}
+
+	unpublished, err := service.Unpublish(ctx, channelID, EnvironmentProduction)
 	if err != nil || unpublished.DesiredState != DesiredUnpublished {
 		t.Fatalf("unexpected unpublish result: %+v (%v)", unpublished, err)
+	}
+
+	if err := service.DeleteDeployments(ctx, channelID); err != nil {
+		t.Fatal(err)
+	}
+	if states, err := service.Store.List(ctx, channelID); err != nil || len(states) != 0 || workerCount() != 0 {
+		t.Fatalf("deployments or workers remain: %+v (%v)", states, err)
 	}
 }
 

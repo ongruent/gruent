@@ -43,7 +43,7 @@ func TestDeployAppliesSecretAndDeployment(t *testing.T) {
 		Namespace: "gruent-runtime", Image: "gruent-runtime:local", Storage: Storage{Endpoint: "minio:8675", Bucket: "b", AccessKeyID: "id", SecretAccessKey: "secret"},
 		SigningKeyring: "k=pub", NATSURL: "nats://nats:4222", OverheadMiB: 256, TerminationGraceSeconds: 45,
 	}}
-	err := deployer.Deploy(context.Background(), Worker{ChannelID: "AbC123", SpaceID: "s1", PlanVersion: "sha256:1", PlanKey: "orgs/o/plan/1.json", MemoryMiB: 128})
+	err := deployer.Deploy(context.Background(), Worker{Name: "deployment-d1", DeploymentID: "d1", Environment: "production", ChannelID: "AbC123", SpaceID: "s1", PlanVersion: "sha256:1", PlanKey: "orgs/o/plan/1.json", MemoryMiB: 128})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestDeployAppliesSecretAndDeployment(t *testing.T) {
 	if secret.Method != http.MethodPatch || secret.Path != "/api/v1/namespaces/gruent-runtime/secrets/runtime-artifact-storage?fieldManager=gruent-controller&force=true" {
 		t.Errorf("unexpected secret request %s %s", secret.Method, secret.Path)
 	}
-	if deployment.Path != "/apis/apps/v1/namespaces/gruent-runtime/deployments/channel-abc123?fieldManager=gruent-controller&force=true" ||
+	if deployment.Path != "/apis/apps/v1/namespaces/gruent-runtime/deployments/deployment-d1?fieldManager=gruent-controller&force=true" ||
 		deployment.ContentType != "application/apply-patch+yaml" {
 		t.Errorf("unexpected deployment request %s %s", deployment.Path, deployment.ContentType)
 	}
@@ -62,7 +62,7 @@ func TestDeployAppliesSecretAndDeployment(t *testing.T) {
 	for _, want := range []string{
 		`"type":"Recreate"`, `"memory":"384Mi"`, `"image":"gruent-runtime:local"`,
 		`{"name":"GRUENT_PLAN_KEY","value":"orgs/o/plan/1.json"}`, `{"name":"GRUENT_PLAN_VERSION","value":"sha256:1"}`,
-		`{"name":"GRUENT_CHANNEL_ID","value":"AbC123"}`, `"secretKeyRef":{"key":"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`,
+		`{"name":"GRUENT_DEPLOYMENT_ID","value":"d1"}`, `{"name":"GRUENT_CHANNEL_ID","value":"AbC123"}`, `"secretKeyRef":{"key":"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`,
 	} {
 		if !strings.Contains(string(encoded), want) {
 			t.Errorf("deployment does not contain %s:\n%s", want, encoded)
@@ -79,7 +79,7 @@ func TestDeployPassesVaultCredentialsThroughASecret(t *testing.T) {
 		Namespace: "gruent-runtime", Storage: Storage{AccessKeyID: "id", SecretAccessKey: "secret"},
 		Vault: Vault{Address: "http://vault:8200", Username: "runtime", Password: "vault-password"},
 	}}
-	if err := deployer.Deploy(context.Background(), Worker{ChannelID: "AbC123", SpaceID: "s1", PlanVersion: "sha256:1"}); err != nil {
+	if err := deployer.Deploy(context.Background(), Worker{Name: "deployment-d1", DeploymentID: "d1", Environment: "production", ChannelID: "AbC123", SpaceID: "s1", PlanVersion: "sha256:1"}); err != nil {
 		t.Fatal(err)
 	}
 	if len(*requests) != 3 {
@@ -109,7 +109,7 @@ func TestDeployPassesVaultCredentialsThroughASecret(t *testing.T) {
 func TestRemoveIgnoresMissingDeployments(t *testing.T) {
 	kube, requests := fakeKube(t, http.StatusNotFound)
 	deployer := &Deployer{Kube: kube, Config: Config{Namespace: "gruent-runtime"}}
-	if err := deployer.Remove(context.Background(), "AbC123"); err != nil {
+	if err := deployer.Remove(context.Background(), "channel-abc123"); err != nil {
 		t.Fatal(err)
 	}
 	if (*requests)[0].Method != http.MethodDelete || !strings.HasSuffix((*requests)[0].Path, "/deployments/channel-abc123") {
@@ -149,7 +149,7 @@ current-context: controller@gruent
 // would make every apply to an already deployed worker fail.
 func TestDeploymentKeepsStableSelectorAndLabelKeys(t *testing.T) {
 	deployer := &Deployer{Config: Config{Namespace: "gruent-runtime"}}
-	deployment := deployer.deployment(Worker{ChannelID: "AbC123", SpaceID: "s1", PlanVersion: "sha256:1"})
+	deployment := deployer.deployment(Worker{Name: "deployment-d1", DeploymentID: "d1", Environment: "production", ChannelID: "AbC123", SpaceID: "s1", PlanVersion: "sha256:1"})
 	encoded, _ := json.Marshal(deployment)
 	var decoded struct {
 		Metadata struct {
@@ -171,7 +171,7 @@ func TestDeploymentKeepsStableSelectorAndLabelKeys(t *testing.T) {
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	wantSelector := map[string]string{"gruent.com/channel-id": "AbC123", "app.kubernetes.io/component": "runtime-worker"}
+	wantSelector := map[string]string{"gruent.io/deployment-id": "d1", "app.kubernetes.io/component": "runtime-worker"}
 	if !maps.Equal(decoded.Spec.Selector.MatchLabels, wantSelector) {
 		t.Errorf("selector changed: got %v, want %v", decoded.Spec.Selector.MatchLabels, wantSelector)
 	}
@@ -181,13 +181,15 @@ func TestDeploymentKeepsStableSelectorAndLabelKeys(t *testing.T) {
 				t.Errorf("labels %v do not match selector key %s=%s", labels, key, value)
 			}
 		}
-		if labels["gruent.com/space-id"] != "s1" {
-			t.Errorf("labels %v lack gruent.com/space-id", labels)
+		for key, value := range map[string]string{"gruent.io/environment": "production", "gruent.io/channel-id": "AbC123", "gruent.io/space-id": "s1"} {
+			if labels[key] != value {
+				t.Errorf("labels %v lack %s=%s", labels, key, value)
+			}
 		}
 	}
 	for _, annotations := range []map[string]string{decoded.Metadata.Annotations, decoded.Spec.Template.Metadata.Annotations} {
-		if annotations["gruent.com/plan-version"] != "sha256:1" {
-			t.Errorf("annotations %v lack gruent.com/plan-version", annotations)
+		if annotations["gruent.io/plan-version"] != "sha256:1" {
+			t.Errorf("annotations %v lack gruent.io/plan-version", annotations)
 		}
 	}
 }

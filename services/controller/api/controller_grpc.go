@@ -16,9 +16,10 @@ import (
 
 // Deployments is the deployment service used by the gRPC API.
 type Deployments interface {
-	Publish(ctx context.Context, channelID string) (deployments.State, error)
-	Unpublish(ctx context.Context, channelID string) (deployments.State, error)
-	Status(ctx context.Context, channelID string) (deployments.State, error)
+	Publish(ctx context.Context, channelID, environment string) (deployments.State, error)
+	Unpublish(ctx context.Context, channelID, environment string) (deployments.State, error)
+	Status(ctx context.Context, channelID, environment string) (deployments.State, error)
+	DeleteDeployments(ctx context.Context, channelID string) error
 	InputTarget(ctx context.Context, channelID string) (*compiler.InputTarget, error)
 	CompileDraft(ctx context.Context, request deployments.DraftRequest) (*compiler.Result, error)
 	CompileStep(ctx context.Context, spaceID string, step []byte, upstream *types.Type) (*compiler.StepResult, error)
@@ -37,7 +38,11 @@ func (c *controllerGRPC) Publish(ctx context.Context, request *pb.PublishRequest
 	if request.GetChannelId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "channelId is required")
 	}
-	state, err := c.deployments.Publish(ctx, request.GetChannelId())
+	environment, err := environmentName(request.GetEnvironment())
+	if err != nil {
+		return nil, err
+	}
+	state, err := c.deployments.Publish(ctx, request.GetChannelId(), environment)
 	if err != nil {
 		return nil, grpcError(request.GetChannelId(), err)
 	}
@@ -48,7 +53,11 @@ func (c *controllerGRPC) Unpublish(ctx context.Context, request *pb.UnpublishReq
 	if request.GetChannelId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "channelId is required")
 	}
-	state, err := c.deployments.Unpublish(ctx, request.GetChannelId())
+	environment, err := environmentName(request.GetEnvironment())
+	if err != nil {
+		return nil, err
+	}
+	state, err := c.deployments.Unpublish(ctx, request.GetChannelId(), environment)
 	if errors.Is(err, deployments.ErrNotFound) {
 		// The channel was never published, so it is already unpublished.
 		return &pb.UnpublishResponse{}, nil
@@ -63,7 +72,11 @@ func (c *controllerGRPC) Status(ctx context.Context, request *pb.StatusRequest) 
 	if request.GetChannelId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "channelId is required")
 	}
-	state, err := c.deployments.Status(ctx, request.GetChannelId())
+	environment, err := environmentName(request.GetEnvironment())
+	if err != nil {
+		return nil, err
+	}
+	state, err := c.deployments.Status(ctx, request.GetChannelId(), environment)
 	if errors.Is(err, deployments.ErrNotFound) {
 		return &pb.StatusResponse{Status: pb.ChannelStatus_UNPUBLISHED}, nil
 	}
@@ -71,6 +84,16 @@ func (c *controllerGRPC) Status(ctx context.Context, request *pb.StatusRequest) 
 		return nil, grpcError(request.GetChannelId(), err)
 	}
 	return &pb.StatusResponse{Status: channelStatus(state), Deployment: toProto(state)}, nil
+}
+
+func (c *controllerGRPC) DeleteDeployments(ctx context.Context, request *pb.DeleteDeploymentsRequest) (*pb.DeleteDeploymentsResponse, error) {
+	if request.GetChannelId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "channelId is required")
+	}
+	if err := c.deployments.DeleteDeployments(ctx, request.GetChannelId()); err != nil {
+		return nil, grpcError(request.GetChannelId(), err)
+	}
+	return &pb.DeleteDeploymentsResponse{}, nil
 }
 
 func (c *controllerGRPC) Compile(ctx context.Context, request *pb.CompileRequest) (*pb.CompileResponse, error) {
@@ -167,6 +190,25 @@ func channelStatus(state deployments.State) pb.ChannelStatus {
 	return pb.ChannelStatus_UNKNOWN
 }
 
+// environmentName returns the environment a request selects, which is production if it is unset.
+func environmentName(environment pb.Environment) (string, error) {
+	switch environment {
+	case pb.Environment_ENVIRONMENT_UNSPECIFIED, pb.Environment_ENVIRONMENT_PRODUCTION:
+		return deployments.EnvironmentProduction, nil
+	case pb.Environment_ENVIRONMENT_SANDBOX:
+		return deployments.EnvironmentSandbox, nil
+	default:
+		return "", status.Errorf(codes.InvalidArgument, "unknown environment %d", environment)
+	}
+}
+
+func environmentToProto(environment string) pb.Environment {
+	if environment == deployments.EnvironmentSandbox {
+		return pb.Environment_ENVIRONMENT_SANDBOX
+	}
+	return pb.Environment_ENVIRONMENT_PRODUCTION
+}
+
 func grpcError(channelID string, err error) error {
 	var compileErr *compiler.Error
 	var preparationErr *deployments.PreparationError
@@ -186,6 +228,8 @@ func grpcError(channelID string, err error) error {
 
 func toProto(state deployments.State) *pb.Deployment {
 	deployment := &pb.Deployment{
+		Id:                      state.ID,
+		Environment:             environmentToProto(state.Environment),
 		ChannelId:               state.ChannelID,
 		DesiredState:            state.DesiredState,
 		MemoryMiB:               int32(state.MemoryMiB),

@@ -44,7 +44,7 @@ func TestPublishedChannelsAreRoutedBySourceServices(t *testing.T) {
 	}
 	reconciler := &routing.Reconciler{Reader: storageReader{files}, Keyring: keyring, Table: routing.NewTable()}
 
-	state, err := service.Publish(context.Background(), "c1")
+	state, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestPublishedChannelsAreRoutedBySourceServices(t *testing.T) {
 		t.Fatalf("unexpected timer routes %+v", timers)
 	}
 
-	if _, err := service.Unpublish(context.Background(), "c1"); err != nil {
+	if _, err := service.Unpublish(context.Background(), "c1", EnvironmentProduction); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := files.Objects[routing.EntryKey("c1")]; ok {

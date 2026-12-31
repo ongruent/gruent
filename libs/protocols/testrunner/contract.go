@@ -15,7 +15,7 @@ import (
 
 const (
 	// ReportAPIVersion identifies the report schema. Breaking changes require a new version.
-	ReportAPIVersion = "gruent.com/v1"
+	ReportAPIVersion = "gruent.io/v1"
 	// ReportKind is the report artifact's "kind" field.
 	ReportKind = "ChannelTestReport"
 	// MaxPayloadBytes matches the external HTTP trigger's request-body limit.
@@ -204,7 +204,7 @@ func NewReport(run *Run) *Report {
 // Validate checks the report envelope and counter invariants.
 func (r *Report) Validate() error {
 	if r == nil || r.ApiVersion != ReportAPIVersion || r.Kind != ReportKind {
-		return errors.New("report requires apiVersion gruent.com/v1 and kind ChannelTestReport")
+		return errors.New("report requires apiVersion gruent.io/v1 and kind ChannelTestReport")
 	}
 	if r.Run == nil || r.Run.Configuration == nil || r.Run.Summary == nil {
 		return errors.New("report requires a run, resolved configuration, and summary")

@@ -14,6 +14,8 @@ import java.time.Duration
  * Deployment (see libs/engine/workers in Go, which defines the same names).
  */
 data class RuntimeConfig(
+  /** The deployment this worker runs: the channel's production or its sandbox. */
+  val deploymentId: String,
   val channelId: String,
   val planKey: String,
   val planVersion: String,
@@ -35,6 +37,7 @@ data class RuntimeConfig(
 
 
   companion object {
+    const val DEPLOYMENT_ID = "GRUENT_DEPLOYMENT_ID"
     const val CHANNEL_ID = "GRUENT_CHANNEL_ID"
     const val PLAN_KEY = "GRUENT_PLAN_KEY"
     const val PLAN_VERSION = "GRUENT_PLAN_VERSION"
@@ -79,6 +82,7 @@ data class RuntimeConfig(
         Vault(URI(if (address.contains("://")) address else "http://$address"), auth)
       }
       return RuntimeConfig(
+        deploymentId = required(DEPLOYMENT_ID),
         channelId = required(CHANNEL_ID),
         planKey = required(PLAN_KEY),
         planVersion = required(PLAN_VERSION),

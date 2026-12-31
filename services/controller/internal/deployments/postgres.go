@@ -14,7 +14,8 @@ import (
 	"github.com/ongruent/gruent/services/controller/internal/plan"
 )
 
-// PostgresStore stores deployment state in app.channel_deployments and app.channel_artifacts.
+// PostgresStore stores deployment state in app.channel_deployments, app.runtime_workers and
+// app.channel_artifacts.
 type PostgresStore struct {
 	Pool *pgxpool.Pool
 }
@@ -50,6 +51,7 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 	concurrency := prepared.Policies.Runtime.Concurrency
 	row, err := queries.RecordChannelDeploymentPrepared(ctx, sqlcdb.RecordChannelDeploymentPreparedParams{
 		ChannelID:                  prepared.ChannelID,
+		Environment:                prepared.Environment,
 		SpaceID:                    prepared.SpaceID,
 		DesiredVersion:             &planRef.Version,
 		PlanStorageKey:             &planRef.Key,
@@ -65,31 +67,113 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 	if err != nil {
 		return State{}, fmt.Errorf("record desired state: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	state, err := loadState(ctx, queries, row)
+	if err != nil {
 		return State{}, err
 	}
-	return stateFromRow(row), nil
+	return state, tx.Commit(ctx)
 }
 
 // RecordFailure implements Store.
 func (s *PostgresStore) RecordFailure(ctx context.Context, failure Failure) (State, error) {
-	row, err := sqlcdb.New(s.Pool).RecordChannelDeploymentFailed(ctx, failure.ChannelID, failure.SpaceID, &failure.Stage, &failure.Message)
-	if err != nil {
-		return State{}, err
-	}
-	return stateFromRow(row), nil
+	queries := sqlcdb.New(s.Pool)
+	row, err := queries.RecordChannelDeploymentFailed(ctx, failure.ChannelID, failure.Environment, failure.SpaceID, &failure.Stage, &failure.Message)
+	return stateOrNotFound(ctx, queries, row, err)
 }
 
 // SetUnpublished implements Store.
-func (s *PostgresStore) SetUnpublished(ctx context.Context, channelID string) (State, error) {
-	row, err := sqlcdb.New(s.Pool).SetChannelDeploymentUnpublished(ctx, channelID)
-	return stateOrNotFound(row, err)
+func (s *PostgresStore) SetUnpublished(ctx context.Context, channelID, environment string) (State, error) {
+	queries := sqlcdb.New(s.Pool)
+	row, err := queries.SetChannelDeploymentUnpublished(ctx, channelID, environment)
+	return stateOrNotFound(ctx, queries, row, err)
 }
 
 // Get implements Store.
-func (s *PostgresStore) Get(ctx context.Context, channelID string) (State, error) {
-	row, err := sqlcdb.New(s.Pool).GetChannelDeployment(ctx, channelID)
-	return stateOrNotFound(row, err)
+func (s *PostgresStore) Get(ctx context.Context, channelID, environment string) (State, error) {
+	queries := sqlcdb.New(s.Pool)
+	row, err := queries.GetChannelDeployment(ctx, channelID, environment)
+	return stateOrNotFound(ctx, queries, row, err)
+}
+
+// GetByID implements Store.
+func (s *PostgresStore) GetByID(ctx context.Context, deploymentID string) (State, error) {
+	queries := sqlcdb.New(s.Pool)
+	row, err := queries.GetChannelDeploymentByID(ctx, deploymentID)
+	return stateOrNotFound(ctx, queries, row, err)
+}
+
+// List implements Store.
+func (s *PostgresStore) List(ctx context.Context, channelID string) ([]State, error) {
+	queries := sqlcdb.New(s.Pool)
+	rows, err := queries.ListChannelDeployments(ctx, channelID)
+	if err != nil {
+		return nil, err
+	}
+	states := make([]State, 0, len(rows))
+	for _, row := range rows {
+		state, err := loadState(ctx, queries, row)
+		if err != nil {
+			return nil, err
+		}
+		states = append(states, state)
+	}
+	return states, nil
+}
+
+// AssignWorker implements Store.
+func (s *PostgresStore) AssignWorker(ctx context.Context, deploymentID, worker string) (State, error) {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return State{}, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+	queries := sqlcdb.New(tx)
+
+	deployment, err := queries.GetChannelDeploymentByID(ctx, deploymentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return State{}, ErrNotFound
+	}
+	if err != nil {
+		return State{}, err
+	}
+	assigned, err := queries.UpsertRuntimeWorker(ctx, worker, deployment.Environment)
+	if err != nil {
+		return State{}, err
+	}
+	row, err := queries.SetChannelDeploymentWorker(ctx, &assigned.ID, deploymentID)
+	if err != nil {
+		return State{}, err
+	}
+	state := stateFromRow(row)
+	state.Worker = assigned.Name
+	return state, tx.Commit(ctx)
+}
+
+// DeleteAll implements Store.
+func (s *PostgresStore) DeleteAll(ctx context.Context, channelID string) error {
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
+	queries := sqlcdb.New(tx)
+
+	rows, err := queries.ListChannelDeployments(ctx, channelID)
+	if err != nil {
+		return err
+	}
+	if err := queries.DeleteChannelDeployments(ctx, channelID); err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if row.WorkerID == nil {
+			continue
+		}
+		if err := queries.DeleteUnusedRuntimeWorker(ctx, *row.WorkerID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // ArtifactExists implements Store.
@@ -99,22 +183,38 @@ func (s *PostgresStore) ArtifactExists(ctx context.Context, channelID, kind, ver
 
 // RecordObserved implements Store.
 func (s *PostgresStore) RecordObserved(ctx context.Context, observation Observation) (State, error) {
-	row, err := sqlcdb.New(s.Pool).RecordChannelDeploymentObserved(ctx, observation.Status, stringPtr(observation.Version), stringPtr(observation.Message), observation.ChannelID)
-	return stateOrNotFound(row, err)
+	queries := sqlcdb.New(s.Pool)
+	row, err := queries.RecordChannelDeploymentObserved(ctx, observation.Status, stringPtr(observation.Version), stringPtr(observation.Message), observation.DeploymentID)
+	return stateOrNotFound(ctx, queries, row, err)
 }
 
-func stateOrNotFound(row sqlcdb.AppChannelDeployment, err error) (State, error) {
+func stateOrNotFound(ctx context.Context, queries *sqlcdb.Queries, row sqlcdb.AppChannelDeployment, err error) (State, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return State{}, ErrNotFound
 	}
 	if err != nil {
 		return State{}, err
 	}
-	return stateFromRow(row), nil
+	return loadState(ctx, queries, row)
+}
+
+// loadState returns the state of a row with the name of its worker.
+func loadState(ctx context.Context, queries *sqlcdb.Queries, row sqlcdb.AppChannelDeployment) (State, error) {
+	state := stateFromRow(row)
+	if row.WorkerID != nil {
+		worker, err := queries.GetRuntimeWorker(ctx, *row.WorkerID)
+		if err != nil {
+			return State{}, fmt.Errorf("get worker of deployment %s: %w", row.ID, err)
+		}
+		state.Worker = worker.Name
+	}
+	return state, nil
 }
 
 func stateFromRow(row sqlcdb.AppChannelDeployment) State {
 	state := State{
+		ID:                      row.ID,
+		Environment:             row.Environment,
 		ChannelID:               row.ChannelID,
 		SpaceID:                 row.SpaceID,
 		DesiredState:            row.DesiredState,

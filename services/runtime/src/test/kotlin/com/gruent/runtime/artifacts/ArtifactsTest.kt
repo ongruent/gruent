@@ -64,16 +64,16 @@ class ArtifactsTest {
       return key to version
     }
 
-    // Plans the controller has already signed and stored use gruent.com/v1 (routing.APIVersion).
+    // Plans the controller has already signed and stored use gruent.io/v1 (routing.APIVersion).
     val stored = timerToLogPlanJson().toByteArray()
-    assertTrue(stored.decodeToString().contains("\"apiVersion\": \"gruent.com/v1\""))
+    assertTrue(stored.decodeToString().contains("\"apiVersion\": \"gruent.io/v1\""))
     val (key, version) = store(stored)
-    assertEquals("gruent.com/v1", PlanLoader(DirectoryArtifactStore(dir), keyring).load(key, version).apiVersion)
+    assertEquals("gruent.io/v1", PlanLoader(DirectoryArtifactStore(dir), keyring).load(key, version).apiVersion)
     // Verification reads the stored bytes as they are.
     assertArrayEquals(stored, Files.readAllBytes(dir.resolve(key)))
 
-    // The wire identity does not follow the marketing domain.
-    val other = timerToLogPlanJson().replace("gruent.com/v1", "gruent.io/v1").toByteArray()
+    // Any other version is rejected, including the former gruent.com/v1.
+    val other = timerToLogPlanJson().replace("gruent.io/v1", "gruent.com/v1").toByteArray()
     val (otherKey, otherVersion) = store(other)
     assertThrows<IllegalArgumentException> { PlanLoader(DirectoryArtifactStore(dir), keyring).load(otherKey, otherVersion) }
   }
@@ -81,7 +81,7 @@ class ArtifactsTest {
   @Test
   fun `signed dependency bundles load for the plan that pins them`(@TempDir dir: Path) {
     val data = """
-      {"apiVersion": "gruent.com/v1", "kind": "DependencyBundle",
+      {"apiVersion": "gruent.io/v1", "kind": "DependencyBundle",
        "metadata": {"orgId": "org1", "spaceId": "space1", "channelId": "$CHANNEL_ID", "channelName": "Ticks"},
        "models": null, "secrets": null, "certificates": null,
        "connections": [{"id": "t6", "name": "Warehouse", "category": "POSTGRES_SERVER", "revision": "r",

@@ -17,7 +17,8 @@ import (
 // Runtimes deploys runtime workers (see package runtimes).
 type Runtimes interface {
 	Deploy(ctx context.Context, worker runtimes.Worker) error
-	Remove(ctx context.Context, channelID string) error
+	// Remove deletes a worker by name. A missing worker is not an error.
+	Remove(ctx context.Context, name string) error
 }
 
 // ErrNotFound is returned when a channel or its deployment state does not exist.
@@ -31,8 +32,9 @@ type ChannelSource interface {
 
 // Prepared is a successfully prepared version of a channel.
 type Prepared struct {
-	ChannelID string
-	SpaceID   string
+	ChannelID   string
+	Environment string
+	SpaceID     string
 	// Artifacts holds the plan, dependency bundle, payload schema and routing artifact.
 	Artifacts []artifacts.Reference
 	Policies  plan.Policies
@@ -48,18 +50,19 @@ func (p Prepared) artifact(kind string) artifacts.Reference {
 
 // Failure is a failed preparation of a channel.
 type Failure struct {
-	ChannelID string
-	SpaceID   string
-	Stage     string
-	Message   string
+	ChannelID   string
+	Environment string
+	SpaceID     string
+	Stage       string
+	Message     string
 }
 
-// Observation is a runtime's report about a channel.
+// Observation is a runtime's report about a deployment.
 type Observation struct {
-	ChannelID string
-	Status    string
-	Version   string
-	Message   string
+	DeploymentID string
+	Status       string
+	Version      string
+	Message      string
 }
 
 // Store persists deployment state.
@@ -69,9 +72,18 @@ type Store interface {
 	// RecordFailure records a failed preparation, keeping the last prepared version as desired.
 	RecordFailure(ctx context.Context, failure Failure) (State, error)
 	// SetUnpublished sets the desired state to unpublished, or returns ErrNotFound.
-	SetUnpublished(ctx context.Context, channelID string) (State, error)
-	// Get returns the deployment state, or ErrNotFound.
-	Get(ctx context.Context, channelID string) (State, error)
+	SetUnpublished(ctx context.Context, channelID, environment string) (State, error)
+	// Get returns the state of a channel's deployment in an environment, or ErrNotFound.
+	Get(ctx context.Context, channelID, environment string) (State, error)
+	// GetByID returns the state of a deployment, or ErrNotFound.
+	GetByID(ctx context.Context, deploymentID string) (State, error)
+	// List returns the channel's deployments in every environment.
+	List(ctx context.Context, channelID string) ([]State, error)
+	// AssignWorker records the worker that runs a deployment. It returns ErrNotFound if the deployment
+	// does not exist, and fails if the worker belongs to another environment.
+	AssignWorker(ctx context.Context, deploymentID, worker string) (State, error)
+	// DeleteAll forgets the channel's deployments, and their workers if no other deployment uses them.
+	DeleteAll(ctx context.Context, channelID string) error
 	// ArtifactExists reports whether a version of an artifact was prepared for the channel.
 	ArtifactExists(ctx context.Context, channelID, kind, version string) (bool, error)
 	// RecordObserved records a runtime's report, or returns ErrNotFound.
@@ -115,10 +127,11 @@ type Service struct {
 }
 
 // Publish compiles the channel, signs and uploads its artifacts, records the plan as the desired
-// version, and points the channel's routing table entry to the new routing artifact. If any stage fails, the failure is recorded and a *PreparationError is returned; a channel
+// version of the channel's deployment in the environment, and deploys it. For production, it also points
+// the channel's routing table entry to the new routing artifact. If any stage fails, the failure is recorded and a *PreparationError is returned; a channel
 // that does not compile wraps a *compiler.Error with its diagnostics. Publishing does not change the
 // observed state.
-func (s *Service) Publish(ctx context.Context, channelID string) (State, error) {
+func (s *Service) Publish(ctx context.Context, channelID, environment string) (State, error) {
 	input, err := s.Channels.Channel(ctx, channelID)
 	if err != nil {
 		// Without the channel, there is no space to record a failure against.
@@ -130,10 +143,11 @@ func (s *Service) Publish(ctx context.Context, channelID string) (State, error) 
 
 	fail := func(stage string, err error) (State, error) {
 		state, recordErr := s.Store.RecordFailure(ctx, Failure{
-			ChannelID: input.ChannelID,
-			SpaceID:   input.SpaceID,
-			Stage:     stage,
-			Message:   err.Error(),
+			ChannelID:   input.ChannelID,
+			Environment: environment,
+			SpaceID:     input.SpaceID,
+			Stage:       stage,
+			Message:     err.Error(),
 		})
 		if recordErr != nil {
 			return State{}, errors.Join(&PreparationError{Stage: stage, Err: err}, fmt.Errorf("record failure: %w", recordErr))
@@ -161,35 +175,57 @@ func (s *Service) Publish(ctx context.Context, channelID string) (State, error) 
 	}
 
 	state, err := s.Store.RecordPrepared(ctx, Prepared{
-		ChannelID: input.ChannelID,
-		SpaceID:   input.SpaceID,
-		Artifacts: references,
-		Policies:  result.Artifacts.Plan.Policies,
+		ChannelID:   input.ChannelID,
+		Environment: environment,
+		SpaceID:     input.SpaceID,
+		Artifacts:   references,
+		Policies:    result.Artifacts.Plan.Policies,
 	})
 	if err != nil {
 		return State{}, err
 	}
 
 	// The routing table entry is written last, once the version is desired, so source services never
-	// route to a version that is not recorded. If it fails, publishing again rewrites it.
-	metadata := result.Artifacts.Plan.Metadata
-	if err := artifacts.PutRouteEntry(ctx, s.Artifacts, s.Signer, metadata, artifacts.Ref(metadata, plan.ArtifactRouting, result.Artifacts.EncodedRouting)); err != nil {
-		return fail(StageUpload, err)
+	// route to a version that is not recorded. If it fails, publishing again rewrites it. The entry is
+	// production's: sandboxes are not routed yet.
+	if environment == EnvironmentProduction {
+		metadata := result.Artifacts.Plan.Metadata
+		if err := artifacts.PutRouteEntry(ctx, s.Artifacts, s.Signer, metadata, artifacts.Ref(metadata, plan.ArtifactRouting, result.Artifacts.EncodedRouting)); err != nil {
+			return fail(StageUpload, err)
+		}
 	}
 
 	// The version is desired and routed; deploy it. The observed state changes once the worker reports
 	// that it applied the plan. If deploying fails, publishing again retries it.
 	if s.Runtimes != nil && state.Plan != nil {
-		err := s.Runtimes.Deploy(ctx, runtimes.Worker{
-			ChannelID:   state.ChannelID,
-			SpaceID:     state.SpaceID,
-			PlanVersion: state.Plan.Version,
-			PlanKey:     state.Plan.StorageKey,
-			MemoryMiB:   state.MemoryMiB,
-		})
+		return s.deploy(ctx, state)
+	}
+	return state, nil
+}
+
+// deploy runs the desired version on the deployment's own worker.
+func (s *Service) deploy(ctx context.Context, state State) (State, error) {
+	name := runtimes.WorkerName(state.ID)
+	if state.Worker != name {
+		// Recorded before the worker is applied, so that a worker that may exist is always known.
+		assigned, err := s.Store.AssignWorker(ctx, state.ID, name)
 		if err != nil {
-			return state, &DeployError{Err: err}
+			return state, &DeployError{Err: fmt.Errorf("record worker: %w", err)}
 		}
+		state = assigned
+	}
+	err := s.Runtimes.Deploy(ctx, runtimes.Worker{
+		Name:         name,
+		DeploymentID: state.ID,
+		Environment:  state.Environment,
+		ChannelID:    state.ChannelID,
+		SpaceID:      state.SpaceID,
+		PlanVersion:  state.Plan.Version,
+		PlanKey:      state.Plan.StorageKey,
+		MemoryMiB:    state.MemoryMiB,
+	})
+	if err != nil {
+		return state, &DeployError{Err: err}
 	}
 	return state, nil
 }
@@ -248,32 +284,65 @@ func (s *Service) CompileStep(ctx context.Context, spaceID string, step []byte, 
 	return compiler.CompileStep(ctx, compiler.StepInput{SpaceID: spaceID, Step: step, UpstreamType: upstream}, s.Resolver)
 }
 
-// Unpublish sets the desired state to unpublished and removes the channel from the routing table.
+// Unpublish sets the desired state of the channel's deployment in the environment to unpublished and
+// removes its worker. For production, it also removes the channel from the routing table.
 // Artifacts are kept, so that the observed version can still be resolved.
-func (s *Service) Unpublish(ctx context.Context, channelID string) (State, error) {
-	state, err := s.Store.SetUnpublished(ctx, channelID)
+func (s *Service) Unpublish(ctx context.Context, channelID, environment string) (State, error) {
+	state, err := s.Store.SetUnpublished(ctx, channelID, environment)
 	if err != nil {
 		return State{}, err
 	}
 	// Source services stop routing to the channel once they reconcile. If deleting the entry fails,
 	// unpublishing again retries it.
-	if err := artifacts.DeleteRouteEntry(ctx, s.Artifacts, channelID); err != nil {
-		return State{}, err
-	}
-	if s.Runtimes != nil {
-		if err := s.Runtimes.Remove(ctx, channelID); err != nil {
-			return State{}, &DeployError{Err: err}
+	if environment == EnvironmentProduction {
+		if err := artifacts.DeleteRouteEntry(ctx, s.Artifacts, channelID); err != nil {
+			return State{}, err
 		}
+	}
+	if err := s.removeWorker(ctx, state); err != nil {
+		return State{}, err
 	}
 	return state, nil
 }
 
-// Status returns the deployment state of a channel, or ErrNotFound if it was never published.
-func (s *Service) Status(ctx context.Context, channelID string) (State, error) {
-	return s.Store.Get(ctx, channelID)
+func (s *Service) removeWorker(ctx context.Context, state State) error {
+	if s.Runtimes == nil || state.Worker == "" {
+		return nil
+	}
+	if err := s.Runtimes.Remove(ctx, state.Worker); err != nil {
+		return &DeployError{Err: err}
+	}
+	return nil
 }
 
-// RecordObserved records a runtime's acknowledgement of a channel. This is the boundary through which
+// DeleteDeployments removes the workers, route and state of every deployment of a channel, before the
+// channel is deleted. The state is deleted last, so a failed call can be retried.
+func (s *Service) DeleteDeployments(ctx context.Context, channelID string) error {
+	states, err := s.Store.List(ctx, channelID)
+	if err != nil {
+		return err
+	}
+	if len(states) == 0 {
+		return nil
+	}
+	if err := artifacts.DeleteRouteEntry(ctx, s.Artifacts, channelID); err != nil {
+		return err
+	}
+	for _, state := range states {
+		if err := s.removeWorker(ctx, state); err != nil {
+			return err
+		}
+	}
+	return s.Store.DeleteAll(ctx, channelID)
+}
+
+// Status returns the state of the channel's deployment in the environment, or ErrNotFound if it was never
+// published there.
+func (s *Service) Status(ctx context.Context, channelID, environment string) (State, error) {
+	return s.Store.Get(ctx, channelID, environment)
+}
+
+// RecordObserved records a runtime's acknowledgement of a deployment. This is the boundary through which
 // future runtime integration reports observed versions and status; it is the only way the observed
 // state leaves "unknown". Applied and failed reports must name a plan version that was prepared for the
 // channel.
@@ -288,12 +357,16 @@ func (s *Service) RecordObserved(ctx context.Context, observation Observation) (
 		}
 	}
 	if observation.Version != "" {
-		exists, err := s.Store.ArtifactExists(ctx, observation.ChannelID, plan.ArtifactPlan, observation.Version)
+		state, err := s.Store.GetByID(ctx, observation.DeploymentID)
+		if err != nil {
+			return State{}, err
+		}
+		exists, err := s.Store.ArtifactExists(ctx, state.ChannelID, plan.ArtifactPlan, observation.Version)
 		if err != nil {
 			return State{}, err
 		}
 		if !exists {
-			return State{}, &InvalidObservationError{Reason: fmt.Sprintf("version %s was not prepared for channel %s", observation.Version, observation.ChannelID)}
+			return State{}, &InvalidObservationError{Reason: fmt.Sprintf("version %s was not prepared for channel %s", observation.Version, state.ChannelID)}
 		}
 	}
 	return s.Store.RecordObserved(ctx, observation)

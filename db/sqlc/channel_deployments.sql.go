@@ -23,13 +23,35 @@ func (q *Queries) ChannelArtifactExists(ctx context.Context, channelID string, k
 	return exists, err
 }
 
-const getChannelDeployment = `-- name: GetChannelDeployment :one
-SELECT channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at FROM app.channel_deployments
+const deleteChannelDeployments = `-- name: DeleteChannelDeployments :exec
+DELETE FROM app.channel_deployments
 WHERE channel_id = $1
 `
 
-func (q *Queries) GetChannelDeployment(ctx context.Context, channelID string) (AppChannelDeployment, error) {
-	row := q.db.QueryRow(ctx, getChannelDeployment, channelID)
+func (q *Queries) DeleteChannelDeployments(ctx context.Context, channelID string) error {
+	_, err := q.db.Exec(ctx, deleteChannelDeployments, channelID)
+	return err
+}
+
+const deleteUnusedRuntimeWorker = `-- name: DeleteUnusedRuntimeWorker :exec
+DELETE FROM app.runtime_workers w
+WHERE w.id = $1
+  AND NOT EXISTS (SELECT 1 FROM app.channel_deployments d WHERE d.worker_id = w.id)
+`
+
+// Keeps a worker that still runs a deployment.
+func (q *Queries) DeleteUnusedRuntimeWorker(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, deleteUnusedRuntimeWorker, id)
+	return err
+}
+
+const getChannelDeployment = `-- name: GetChannelDeployment :one
+SELECT channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id FROM app.channel_deployments
+WHERE channel_id = $1 AND environment = $2
+`
+
+func (q *Queries) GetChannelDeployment(ctx context.Context, channelID string, environment string) (AppChannelDeployment, error) {
+	row := q.db.QueryRow(ctx, getChannelDeployment, channelID, environment)
 	var i AppChannelDeployment
 	err := row.Scan(
 		&i.ChannelID,
@@ -55,30 +77,143 @@ func (q *Queries) GetChannelDeployment(ctx context.Context, channelID string) (A
 		&i.ObservedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
 	)
 	return i, err
 }
 
+const getChannelDeploymentByID = `-- name: GetChannelDeploymentByID :one
+SELECT channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id FROM app.channel_deployments
+WHERE id = $1
+`
+
+func (q *Queries) GetChannelDeploymentByID(ctx context.Context, id string) (AppChannelDeployment, error) {
+	row := q.db.QueryRow(ctx, getChannelDeploymentByID, id)
+	var i AppChannelDeployment
+	err := row.Scan(
+		&i.ChannelID,
+		&i.SpaceID,
+		&i.DesiredState,
+		&i.DesiredVersion,
+		&i.PlanStorageKey,
+		&i.DependencyBundleVersion,
+		&i.DependencyBundleStorageKey,
+		&i.RoutingVersion,
+		&i.RoutingStorageKey,
+		&i.MemoryMib,
+		&i.MemoryReservationMib,
+		&i.MaxConcurrentExecutions,
+		&i.MaxQueuedExecutions,
+		&i.PreparationStatus,
+		&i.PreparationErrorStage,
+		&i.PreparationError,
+		&i.PreparedAt,
+		&i.ObservedStatus,
+		&i.ObservedVersion,
+		&i.ObservedMessage,
+		&i.ObservedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
+	)
+	return i, err
+}
+
+const getRuntimeWorker = `-- name: GetRuntimeWorker :one
+SELECT id, name, environment, created_at FROM app.runtime_workers
+WHERE id = $1
+`
+
+func (q *Queries) GetRuntimeWorker(ctx context.Context, id string) (AppRuntimeWorker, error) {
+	row := q.db.QueryRow(ctx, getRuntimeWorker, id)
+	var i AppRuntimeWorker
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Environment,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const listChannelDeployments = `-- name: ListChannelDeployments :many
+SELECT channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id FROM app.channel_deployments
+WHERE channel_id = $1
+ORDER BY environment
+`
+
+func (q *Queries) ListChannelDeployments(ctx context.Context, channelID string) ([]AppChannelDeployment, error) {
+	rows, err := q.db.Query(ctx, listChannelDeployments, channelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AppChannelDeployment{}
+	for rows.Next() {
+		var i AppChannelDeployment
+		if err := rows.Scan(
+			&i.ChannelID,
+			&i.SpaceID,
+			&i.DesiredState,
+			&i.DesiredVersion,
+			&i.PlanStorageKey,
+			&i.DependencyBundleVersion,
+			&i.DependencyBundleStorageKey,
+			&i.RoutingVersion,
+			&i.RoutingStorageKey,
+			&i.MemoryMib,
+			&i.MemoryReservationMib,
+			&i.MaxConcurrentExecutions,
+			&i.MaxQueuedExecutions,
+			&i.PreparationStatus,
+			&i.PreparationErrorStage,
+			&i.PreparationError,
+			&i.PreparedAt,
+			&i.ObservedStatus,
+			&i.ObservedVersion,
+			&i.ObservedMessage,
+			&i.ObservedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ID,
+			&i.Environment,
+			&i.WorkerID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recordChannelDeploymentFailed = `-- name: RecordChannelDeploymentFailed :one
 INSERT INTO app.channel_deployments (
-  channel_id, space_id, desired_state, preparation_status, preparation_error_stage, preparation_error
+  channel_id, environment, space_id, desired_state, preparation_status, preparation_error_stage, preparation_error
 ) VALUES (
-  $1, $2, 'published', 'failed', $3,
-  $4
+  $1, $2, $3, 'published', 'failed', $4,
+  $5
 )
-ON CONFLICT (channel_id) DO UPDATE
+ON CONFLICT (channel_id, environment) DO UPDATE
 SET desired_state = 'published',
     preparation_status = 'failed',
     preparation_error_stage = EXCLUDED.preparation_error_stage,
     preparation_error = EXCLUDED.preparation_error,
     updated_at = NOW()
-RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at
+RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id
 `
 
 // Keeps the last prepared version and its artifacts as the desired version.
-func (q *Queries) RecordChannelDeploymentFailed(ctx context.Context, channelID string, spaceID string, preparationErrorStage *string, preparationError *string) (AppChannelDeployment, error) {
+func (q *Queries) RecordChannelDeploymentFailed(ctx context.Context, channelID string, environment string, spaceID string, preparationErrorStage *string, preparationError *string) (AppChannelDeployment, error) {
 	row := q.db.QueryRow(ctx, recordChannelDeploymentFailed,
 		channelID,
+		environment,
 		spaceID,
 		preparationErrorStage,
 		preparationError,
@@ -108,6 +243,9 @@ func (q *Queries) RecordChannelDeploymentFailed(ctx context.Context, channelID s
 		&i.ObservedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
 	)
 	return i, err
 }
@@ -119,16 +257,16 @@ SET observed_status = $1,
     observed_message = $3,
     observed_at = NOW(),
     updated_at = NOW()
-WHERE channel_id = $4
-RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at
+WHERE id = $4
+RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id
 `
 
-func (q *Queries) RecordChannelDeploymentObserved(ctx context.Context, observedStatus string, observedVersion *string, observedMessage *string, channelID string) (AppChannelDeployment, error) {
+func (q *Queries) RecordChannelDeploymentObserved(ctx context.Context, observedStatus string, observedVersion *string, observedMessage *string, iD string) (AppChannelDeployment, error) {
 	row := q.db.QueryRow(ctx, recordChannelDeploymentObserved,
 		observedStatus,
 		observedVersion,
 		observedMessage,
-		channelID,
+		iD,
 	)
 	var i AppChannelDeployment
 	err := row.Scan(
@@ -155,24 +293,27 @@ func (q *Queries) RecordChannelDeploymentObserved(ctx context.Context, observedS
 		&i.ObservedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
 	)
 	return i, err
 }
 
 const recordChannelDeploymentPrepared = `-- name: RecordChannelDeploymentPrepared :one
 INSERT INTO app.channel_deployments (
-  channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version,
+  channel_id, environment, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version,
   dependency_bundle_storage_key, routing_version,
   routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions,
   max_queued_executions, preparation_status, prepared_at
 ) VALUES (
-  $1, $2, 'published', $3,
-  $4, $5,
-  $6, $7, $8,
-  $9, $10, $11,
-  $12, 'ready', NOW()
+  $1, $2, $3, 'published', $4,
+  $5, $6,
+  $7, $8, $9,
+  $10, $11, $12,
+  $13, 'ready', NOW()
 )
-ON CONFLICT (channel_id) DO UPDATE
+ON CONFLICT (channel_id, environment) DO UPDATE
 SET desired_state = 'published',
     desired_version = EXCLUDED.desired_version,
     plan_storage_key = EXCLUDED.plan_storage_key,
@@ -189,11 +330,12 @@ SET desired_state = 'published',
     preparation_error = NULL,
     prepared_at = NOW(),
     updated_at = NOW()
-RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at
+RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id
 `
 
 type RecordChannelDeploymentPreparedParams struct {
 	ChannelID                  string  `json:"channel_id"`
+	Environment                string  `json:"environment"`
 	SpaceID                    string  `json:"space_id"`
 	DesiredVersion             *string `json:"desired_version"`
 	PlanStorageKey             *string `json:"plan_storage_key"`
@@ -210,6 +352,7 @@ type RecordChannelDeploymentPreparedParams struct {
 func (q *Queries) RecordChannelDeploymentPrepared(ctx context.Context, arg RecordChannelDeploymentPreparedParams) (AppChannelDeployment, error) {
 	row := q.db.QueryRow(ctx, recordChannelDeploymentPrepared,
 		arg.ChannelID,
+		arg.Environment,
 		arg.SpaceID,
 		arg.DesiredVersion,
 		arg.PlanStorageKey,
@@ -247,6 +390,9 @@ func (q *Queries) RecordChannelDeploymentPrepared(ctx context.Context, arg Recor
 		&i.ObservedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
 	)
 	return i, err
 }
@@ -255,12 +401,12 @@ const setChannelDeploymentUnpublished = `-- name: SetChannelDeploymentUnpublishe
 UPDATE app.channel_deployments
 SET desired_state = 'unpublished',
     updated_at = NOW()
-WHERE channel_id = $1
-RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at
+WHERE channel_id = $1 AND environment = $2
+RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id
 `
 
-func (q *Queries) SetChannelDeploymentUnpublished(ctx context.Context, channelID string) (AppChannelDeployment, error) {
-	row := q.db.QueryRow(ctx, setChannelDeploymentUnpublished, channelID)
+func (q *Queries) SetChannelDeploymentUnpublished(ctx context.Context, channelID string, environment string) (AppChannelDeployment, error) {
+	row := q.db.QueryRow(ctx, setChannelDeploymentUnpublished, channelID, environment)
 	var i AppChannelDeployment
 	err := row.Scan(
 		&i.ChannelID,
@@ -286,6 +432,51 @@ func (q *Queries) SetChannelDeploymentUnpublished(ctx context.Context, channelID
 		&i.ObservedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
+	)
+	return i, err
+}
+
+const setChannelDeploymentWorker = `-- name: SetChannelDeploymentWorker :one
+UPDATE app.channel_deployments
+SET worker_id = $1,
+    updated_at = NOW()
+WHERE id = $2
+RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id
+`
+
+func (q *Queries) SetChannelDeploymentWorker(ctx context.Context, workerID *string, iD string) (AppChannelDeployment, error) {
+	row := q.db.QueryRow(ctx, setChannelDeploymentWorker, workerID, iD)
+	var i AppChannelDeployment
+	err := row.Scan(
+		&i.ChannelID,
+		&i.SpaceID,
+		&i.DesiredState,
+		&i.DesiredVersion,
+		&i.PlanStorageKey,
+		&i.DependencyBundleVersion,
+		&i.DependencyBundleStorageKey,
+		&i.RoutingVersion,
+		&i.RoutingStorageKey,
+		&i.MemoryMib,
+		&i.MemoryReservationMib,
+		&i.MaxConcurrentExecutions,
+		&i.MaxQueuedExecutions,
+		&i.PreparationStatus,
+		&i.PreparationErrorStage,
+		&i.PreparationError,
+		&i.PreparedAt,
+		&i.ObservedStatus,
+		&i.ObservedVersion,
+		&i.ObservedMessage,
+		&i.ObservedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
 	)
 	return i, err
 }
@@ -320,4 +511,23 @@ func (q *Queries) UpsertChannelArtifact(ctx context.Context, arg UpsertChannelAr
 		arg.SizeBytes,
 	)
 	return err
+}
+
+const upsertRuntimeWorker = `-- name: UpsertRuntimeWorker :one
+INSERT INTO app.runtime_workers (name, environment) VALUES ($1, $2)
+ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
+RETURNING id, name, environment, created_at
+`
+
+// The no-op update makes the statement return the worker if it exists. A worker never changes environment.
+func (q *Queries) UpsertRuntimeWorker(ctx context.Context, name string, environment string) (AppRuntimeWorker, error) {
+	row := q.db.QueryRow(ctx, upsertRuntimeWorker, name, environment)
+	var i AppRuntimeWorker
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Environment,
+		&i.CreatedAt,
+	)
+	return i, err
 }

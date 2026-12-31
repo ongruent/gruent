@@ -1,6 +1,6 @@
 # controller
 
-Compiles channels into signed, versioned artifacts and records their desired deployment state. It replaces the legacy `orchestrator`, which worked differently. Kubernetes (with kind for local development) is the only deployment target: publishing deploys a runtime worker per channel (see [Runtime workers](#runtime-workers)).
+Compiles channels into signed, versioned artifacts and records their desired deployment state. It replaces the legacy `orchestrator`, which worked differently. Kubernetes (with kind for local development) is the only deployment target: publishing deploys a runtime worker per deployment (see [Runtime workers](#runtime-workers)).
 
 ## Artifacts
 
@@ -112,15 +112,21 @@ Source services never read Postgres. After recording a published version, the co
 
 Uploading artifacts is not a deployment. The observed state (`observed_status`) stays `unknown` until a runtime acknowledges a plan version through `deployments.Service.RecordObserved`. `Status` returns `PUBLISHED` only after a runtime acknowledges the desired version. When compilation or upload fails, the failure is recorded (`preparation_status = failed`, with its stage and error), and the last successfully prepared version stays desired.
 
+## Deployments and environments
+
+A channel has at most one deployment in each environment, `production` and `sandbox`. Each has its own ID, desired and observed state (`app.channel_deployments`) and worker, so starting, stopping or losing one doesn't change the other. `Publish`, `Unpublish` and `Status` take an `environment`, which is production if it is unset. `DeleteDeployments` removes both, and the API calls it before it deletes a channel or space.
+
+Workers are recorded in `app.runtime_workers`, apart from the deployments that reference them. A worker belongs to one environment, and a foreign key prevents it from running deployments of the other. Every deployment has its own worker today; the separate record lets production deployments share workers later.
+
 ## Sandboxes and promotion
 
-Publishing always deploys to production today. [SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production.
+[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Only separate deployments exist so far. The HTTP API doesn't expose sandboxes, because **a sandbox worker still subscribes to the channel's invocation subject and runs its timers**: next to a production worker, it would take some of production's triggers. Don't start sandboxes for channels with production traffic until triggers are routed per deployment.
 
 ## Runtime workers
 
-After recording the desired version and its route entry, `Publish` applies the channel's runtime worker (`internal/runtimes`): a `channel-<channel ID>` Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
+After recording the desired version and its route entry, `Publish` applies the deployment's runtime worker (`internal/runtimes`): a `deployment-<deployment ID>` Kubernetes Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
 
-Workers report `applied`, `failed` and `stopped` on `gruent.v1.runtime.observations.<channel ID>`. The controller subscribes when `NATS_URL` is set and records them with `RecordObserved`, ignoring `stopped` reports for versions that are no longer desired. See `services/runtime/README.md` for the worker side, decisions and limitations.
+Workers report `applied`, `failed` and `stopped` on `gruent.v1.runtime.observations.<deployment ID>`. The controller subscribes when `NATS_URL` is set and records them with `RecordObserved`, ignoring `stopped` reports for versions that are no longer desired. See `services/runtime/README.md` for the worker side, decisions and limitations.
 
 Pool provisioning, shared workers, presigned artifact URLs and periodic reconciliation of desired state are not implemented.
 

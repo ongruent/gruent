@@ -8,6 +8,12 @@ package deployments
 
 import "time"
 
+// Environments. A channel has at most one deployment in each, and they never affect each other.
+const (
+	EnvironmentProduction = "production"
+	EnvironmentSandbox    = "sandbox"
+)
+
 // Desired states.
 const (
 	DesiredPublished   = "published"
@@ -46,10 +52,16 @@ type ArtifactRef struct {
 	StorageKey string
 }
 
-// State is the deployment state of a channel.
+// State is the state of one deployment: a channel in an environment.
 type State struct {
-	ChannelID string
-	SpaceID   string
+	ID          string
+	Environment string
+	ChannelID   string
+	SpaceID     string
+
+	// Worker is the name of the runtime worker that runs the deployment, or "" if it was never deployed.
+	// It is kept after unpublishing.
+	Worker string
 
 	DesiredState string
 	// The artifacts of the desired version. They are nil until a version has been prepared

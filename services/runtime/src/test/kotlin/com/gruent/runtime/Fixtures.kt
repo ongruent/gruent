@@ -52,7 +52,7 @@ fun timerToLogPlanJson(
     extraPayloads: String = "",
 ): String = """
 {
-  "apiVersion": "gruent.com/v1",
+  "apiVersion": "gruent.io/v1",
   "kind": "Plan",
   "metadata": {"orgId": "org1", "spaceId": "space1", "channelId": "$CHANNEL_ID", "channelName": "Ticks"},
   "publishStrategy": {"mode": "replace"},
@@ -200,7 +200,7 @@ fun edgeJson(from: String, to: String, fromPort: String = "") = """,{"from":"$fr
  */
 fun httpExistencePlanJson(): String = """
 {
-  "apiVersion": "gruent.com/v1",
+  "apiVersion": "gruent.io/v1",
   "kind": "Plan",
   "metadata": {"orgId": "org1", "spaceId": "space1", "channelId": "$CHANNEL_ID", "channelName": "Devices"},
   "publishStrategy": {"mode": "replace"},
