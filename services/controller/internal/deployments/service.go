@@ -80,7 +80,8 @@ type Store interface {
 	// List returns the channel's deployments in every environment.
 	List(ctx context.Context, channelID string) ([]State, error)
 	// AssignWorker records the worker that runs a deployment, and forgets its previous worker if no
-	// other deployment uses it. It returns ErrNotFound if the deployment does not exist.
+	// other deployment uses it. It returns ErrNotFound if the deployment does not exist, and fails if the
+	// worker belongs to another environment.
 	AssignWorker(ctx context.Context, deploymentID, worker string) (State, error)
 	// DeleteAll forgets the channel's deployments, and their workers if no other deployment uses them.
 	DeleteAll(ctx context.Context, channelID string) error

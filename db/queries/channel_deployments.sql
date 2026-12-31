@@ -102,8 +102,8 @@ DELETE FROM app.channel_deployments
 WHERE channel_id = $1;
 
 -- name: UpsertRuntimeWorker :one
--- The no-op update makes the statement return the worker if it exists.
-INSERT INTO app.runtime_workers (name) VALUES ($1)
+-- The no-op update makes the statement return the worker if it exists. A worker never changes environment.
+INSERT INTO app.runtime_workers (name, environment) VALUES ($1, $2)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
 RETURNING *;
 

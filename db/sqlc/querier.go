@@ -158,8 +158,8 @@ type Querier interface {
 	UpdateUser(ctx context.Context, arg UpdateUserParams) (AppUser, error)
 	UpdateUserPassword(ctx context.Context, iD string, password *string) (AppUser, error)
 	UpsertChannelArtifact(ctx context.Context, arg UpsertChannelArtifactParams) error
-	// The no-op update makes the statement return the worker if it exists.
-	UpsertRuntimeWorker(ctx context.Context, name string) (AppRuntimeWorker, error)
+	// The no-op update makes the statement return the worker if it exists. A worker never changes environment.
+	UpsertRuntimeWorker(ctx context.Context, name string, environment string) (AppRuntimeWorker, error)
 	VerifyUserEmail(ctx context.Context, id string) (AppUser, error)
 }
 

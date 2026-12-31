@@ -124,14 +124,19 @@ func (q *Queries) GetChannelDeploymentByID(ctx context.Context, id string) (AppC
 }
 
 const getRuntimeWorker = `-- name: GetRuntimeWorker :one
-SELECT id, name, created_at FROM app.runtime_workers
+SELECT id, name, environment, created_at FROM app.runtime_workers
 WHERE id = $1
 `
 
 func (q *Queries) GetRuntimeWorker(ctx context.Context, id string) (AppRuntimeWorker, error) {
 	row := q.db.QueryRow(ctx, getRuntimeWorker, id)
 	var i AppRuntimeWorker
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Environment,
+		&i.CreatedAt,
+	)
 	return i, err
 }
 
@@ -509,15 +514,20 @@ func (q *Queries) UpsertChannelArtifact(ctx context.Context, arg UpsertChannelAr
 }
 
 const upsertRuntimeWorker = `-- name: UpsertRuntimeWorker :one
-INSERT INTO app.runtime_workers (name) VALUES ($1)
+INSERT INTO app.runtime_workers (name, environment) VALUES ($1, $2)
 ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
-RETURNING id, name, created_at
+RETURNING id, name, environment, created_at
 `
 
-// The no-op update makes the statement return the worker if it exists.
-func (q *Queries) UpsertRuntimeWorker(ctx context.Context, name string) (AppRuntimeWorker, error) {
-	row := q.db.QueryRow(ctx, upsertRuntimeWorker, name)
+// The no-op update makes the statement return the worker if it exists. A worker never changes environment.
+func (q *Queries) UpsertRuntimeWorker(ctx context.Context, name string, environment string) (AppRuntimeWorker, error) {
+	row := q.db.QueryRow(ctx, upsertRuntimeWorker, name, environment)
 	var i AppRuntimeWorker
-	err := row.Scan(&i.ID, &i.Name, &i.CreatedAt)
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Environment,
+		&i.CreatedAt,
+	)
 	return i, err
 }

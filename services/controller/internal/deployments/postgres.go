@@ -136,7 +136,7 @@ func (s *PostgresStore) AssignWorker(ctx context.Context, deploymentID, worker s
 	if err != nil {
 		return State{}, err
 	}
-	assigned, err := queries.UpsertRuntimeWorker(ctx, worker)
+	assigned, err := queries.UpsertRuntimeWorker(ctx, worker, previous.Environment)
 	if err != nil {
 		return State{}, err
 	}

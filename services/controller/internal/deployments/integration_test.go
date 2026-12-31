@@ -4,10 +4,12 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"os"
 	"reflect"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcdb "github.com/ongruent/gruent/db/sqlc"
 	"github.com/ongruent/gruent/services/controller/internal/artifacts"
@@ -104,6 +106,11 @@ func TestIntegration(t *testing.T) {
 	}
 	if sandbox.ID == state.ID || sandbox.Environment != EnvironmentSandbox || sandbox.Worker != runtimes.WorkerName(sandbox.ID) {
 		t.Fatalf("unexpected sandbox: %+v", sandbox)
+	}
+	// The database keeps deployments off workers of another environment.
+	var constraint *pgconn.PgError
+	if _, err := service.Store.AssignWorker(ctx, state.ID, sandbox.Worker); !errors.As(err, &constraint) || constraint.Code != "23503" {
+		t.Fatalf("expected a foreign key violation, got %v", err)
 	}
 	if _, err := service.Unpublish(ctx, channelID, EnvironmentSandbox); err != nil {
 		t.Fatal(err)

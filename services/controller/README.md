@@ -116,7 +116,7 @@ Uploading artifacts is not a deployment. The observed state (`observed_status`) 
 
 A channel has at most one deployment in each environment, `production` and `sandbox`. Each has its own ID, desired and observed state (`app.channel_deployments`) and worker, so starting, stopping or losing one doesn't change the other. `Publish`, `Unpublish` and `Status` take an `environment`, which is production if it is unset. `DeleteDeployments` removes both, and the API calls it before it deletes a channel or space.
 
-Workers are recorded in `app.runtime_workers`, apart from the deployments that reference them. Every deployment has its own worker today; the separate record lets production deployments share workers later.
+Workers are recorded in `app.runtime_workers`, apart from the deployments that reference them. A worker belongs to one environment, and a foreign key prevents it from running deployments of the other. Every deployment has its own worker today; the separate record lets production deployments share workers later.
 
 ## Sandboxes and promotion
 
