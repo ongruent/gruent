@@ -69,6 +69,16 @@ type EnvConfig struct {
 	RuntimeVaultAddress  string `env:"RUNTIME_VAULT_ADDRESS"`
 	RuntimeVaultUsername string `env:"RUNTIME_VAULT_USERNAME"`
 	RuntimeVaultPassword string `env:"RUNTIME_VAULT_PASSWORD"`
+	// Restricted secret access of sandboxes: the token role, and the controller's own Vault login to create
+	// tokens with it. The address defaults to RUNTIME_VAULT_ADDRESS.
+	RuntimeSandboxVaultRole string `env:"RUNTIME_SANDBOX_VAULT_ROLE"`
+	VaultAddress            string `env:"VAULT_ADDRESS"`
+	VaultUsername           string `env:"CONTROLLER_VAULT_USERNAME"`
+	VaultPassword           string `env:"CONTROLLER_VAULT_PASSWORD"`
+	// Restricted network access of sandboxes (see runtimes.ParseSandboxNetwork)
+	RuntimeSandboxNetworkPolicy bool   `env:"RUNTIME_SANDBOX_NETWORK_POLICY"`
+	RuntimeSandboxAllowedEgress string `env:"RUNTIME_SANDBOX_ALLOWED_EGRESS"`
+	RuntimeSandboxDeniedCIDRs   string `env:"RUNTIME_SANDBOX_DENIED_CIDRS"`
 
 	// NATS, for runtime observations
 	NatsURL string `env:"NATS_URL"`

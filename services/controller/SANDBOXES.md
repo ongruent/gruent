@@ -1,6 +1,6 @@
 # Sandbox lifecycle and promotion contract
 
-How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment and their routing are implemented** (see [README.md](README.md#deployments-and-environments)); sessions and promotion are not.
+How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment, their routing and restricted access are implemented** (see [README.md](README.md#deployments-and-environments)); sessions and promotion are not.
 
 ```mermaid
 flowchart LR
@@ -97,6 +97,19 @@ A tested version can be promoted at any time after its session ends. The stored 
 Open core has no deployment limits or allowances. Sandbox resource limits are off by default, and the session time limit is configurable and can be turned off.
 
 One policy check runs before starting a sandbox, promoting, or publishing directly. Open core always allows the action. The cloud fork uses the check for its own rules, including a free allowance per organization, and can return a reason for denying an action.
+
+## Sandbox access and the platform security audit
+
+Sandboxes use real connections, so they keep the secrets of their space and outbound access to the public internet. [README.md](README.md#sandbox-access) describes how they are restricted. What belongs to the sandbox work and what belongs to the platform security audit (GRU-37):
+
+| Sandbox work | Platform security audit |
+| --- | --- |
+| A Vault token per sandbox, limited to its space | Limiting production workers' Vault access the same way |
+| No network access to other workers or to internal services that aren't allowed | Network policies for production workers and platform services |
+| | NATS authentication: any worker can publish and subscribe to every subject |
+| | Artifact storage credentials, which all workers share and which can read and write every channel's artifacts |
+
+The last two also apply to sandboxes. They need changes to every worker and to the platform services, not only to sandboxes.
 
 ## Out of scope
 

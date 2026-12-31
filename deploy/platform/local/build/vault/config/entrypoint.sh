@@ -108,6 +108,33 @@ path "kv/spaces/*" {
 }
 ' | vault policy write runtime -
 
+# Create the token role of sandbox workers. Each token's entity alias is a space ID, and the policy only allows
+# reading that space's secrets. The aliases belong to the token auth method, so the policy names its accessor.
+TOKEN_ACCESSOR=$(vault auth list -format=json | jq -r '.["token/"].accessor')
+
+echo "
+path \"kv/spaces/{{identity.entity.aliases.$TOKEN_ACCESSOR.name}}\" {
+  capabilities = [\"read\"]
+}
+" | vault policy write runtime-sandbox -
+
+vault write auth/token/roles/runtime-sandbox \
+  allowed_policies=runtime-sandbox \
+  allowed_entity_aliases='*' \
+  orphan=true \
+  renewable=false \
+  token_no_default_policy=true \
+  token_explicit_max_ttl=1h
+
+# Create a controller user and policy. The controller creates the tokens of sandbox workers.
+vault write auth/userpass/users/controller password=gruent policies=controller token_ttl=5m token_max_ttl=5m
+
+echo '
+path "auth/token/create/runtime-sandbox" {
+  capabilities = ["update"]
+}
+' | vault policy write controller -
+
 # Setup KV engine
 /vault/config/setup_vault_kv.sh
 

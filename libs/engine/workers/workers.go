@@ -33,8 +33,9 @@ const (
 	EnvStorageUseSSL          = "ARTIFACT_STORAGE_USE_SSL"
 
 	// Vault, from which workers resolve the secrets of their plan's connections. The worker logs in with
-	// userpass credentials and only needs to read the spaces' key-value secrets.
+	// userpass credentials, or uses a token if it has one, and only needs to read key-value secrets of spaces.
 	EnvVaultAddress  = "VAULT_ADDRESS"
+	EnvVaultToken    = "VAULT_TOKEN"
 	EnvVaultUsername = "VAULT_USERNAME"
 	EnvVaultPassword = "VAULT_PASSWORD"
 )

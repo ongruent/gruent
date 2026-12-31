@@ -36,7 +36,7 @@ Models are embedded in the bundle. Connections are embedded with their sensitive
 - Fields such as client private keys are dropped.
 - Connections whose category has unknown sensitive fields are embedded without attributes. Runtimes load them by ID and revision instead.
 
-Runtimes resolve secret and certificate references with their own credentials when they apply a plan. Rotating a secret therefore changes no artifact. See the `plan.DependencyBundle` docs. Runtime workers get Vault credentials from the controller's `RUNTIME_VAULT_ADDRESS`, `RUNTIME_VAULT_USERNAME` and `RUNTIME_VAULT_PASSWORD` (the `runtime-vault` Secret) and currently resolve secrets only; see `services/runtime/README.md`.
+Runtimes resolve secret and certificate references with their own credentials when they apply a plan. Rotating a secret therefore changes no artifact. See the `plan.DependencyBundle` docs. Runtime workers get Vault credentials from the controller's `RUNTIME_VAULT_ADDRESS`, `RUNTIME_VAULT_USERNAME` and `RUNTIME_VAULT_PASSWORD` (the `runtime-vault` Secret; sandboxes can get [their own token](#sandbox-access) instead) and currently resolve secrets only; see `services/runtime/README.md`.
 
 ## Payload types
 
@@ -131,7 +131,30 @@ Workers are recorded in `app.runtime_workers`, apart from the deployments that r
 
 ## Sandboxes and promotion
 
-[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Separate deployments and their routing exist so far, so a sandbox can run next to production without either receiving the other's triggers. The HTTP API doesn't expose starting sandboxes or triggering their timers yet; sessions, limits, and restricted secret and network access come first.
+[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Separate deployments and their routing exist so far, so a sandbox can run next to production without either receiving the other's triggers. The HTTP API doesn't expose starting sandboxes or triggering their timers yet; sessions and limits come first.
+
+## Sandbox access
+
+By default a sandbox worker has the same access as a production worker. Two settings restrict it. Both apply when a sandbox is deployed, before its worker, and neither changes production workers. A cloud release of sandboxes needs both.
+
+**Secrets.** With `RUNTIME_SANDBOX_VAULT_ROLE`, each sandbox gets a Vault token that can only read its own space's secrets (the `deployment-<deployment ID>-vault` Secret), instead of the shared `runtime-vault` login. A space's secrets are one Vault entry, so access can't be limited to single secrets. The controller creates tokens with its own login (`CONTROLLER_VAULT_USERNAME`, `CONTROLLER_VAULT_PASSWORD`, and `VAULT_ADDRESS` if it differs from `RUNTIME_VAULT_ADDRESS`), which only needs `update` on `auth/token/create/<role>`. The role allows any entity alias and one policy, which is templated on the alias, the space ID:
+
+```hcl
+path "kv/spaces/{{identity.entity.aliases.<accessor of the token auth method>.name}}" {
+  capabilities = ["read"]
+}
+```
+
+See `deploy/platform/local/build/vault/config/entrypoint.sh` for the full setup, which local development uses. The role sets how long tokens are valid (1 hour locally). Workers read secrets when they start, so a sandbox that restarts after that fails to read them until it is published again. Removing a sandbox deletes its Secret; the token itself expires.
+
+**Network.** With `RUNTIME_SANDBOX_NETWORK_POLICY=true`, the controller applies the `runtime-sandbox` NetworkPolicy, which selects every sandbox worker. Nothing can connect to a sandbox. A sandbox can connect to cluster DNS and the public internet, but not to private, link-local or carrier-grade NAT ranges, which contain other workers, internal services and cloud metadata endpoints.
+
+| Setting | Meaning |
+| --- | --- |
+| `RUNTIME_SANDBOX_ALLOWED_EGRESS` | Destinations to allow as well, `<CIDR, address or namespace>:<port>,…`. List NATS, artifact storage, Vault and the OpenTelemetry collector here if they have private addresses, or workers can't start. |
+| `RUNTIME_SANDBOX_DENIED_CIDRS` | CIDRs to block as well, such as public addresses of internal services. |
+
+The cluster's network plugin must enforce NetworkPolicies; Kubernetes accepts them either way. Policies are additive, so another policy that selects these workers can only allow more. Turning the setting off doesn't delete the policy.
 
 ## Runtime workers
 

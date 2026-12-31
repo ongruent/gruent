@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -86,6 +87,7 @@ func runtimeDeployer() deployments.Runtimes {
 				Username: conf.RuntimeVaultUsername,
 				Password: conf.RuntimeVaultPassword,
 			},
+			Sandbox:                 sandboxRestrictions(conf),
 			SigningKeyring:          artifactstore.Signer.KeyID() + "=" + artifactstore.Signer.PublicKey(),
 			NATSURL:                 conf.RuntimeNatsURL,
 			OtelEndpoint:            conf.RuntimeOtelCollectorEndpoint,
@@ -96,6 +98,34 @@ func runtimeDeployer() deployments.Runtimes {
 	}
 	fmt.Printf("Deploying runtime workers to %s (namespace %s, image %s)\n", kube.Server, deployer.Config.Namespace, deployer.Config.Image)
 	return deployer
+}
+
+// sandboxRestrictions returns the configured restrictions of sandbox workers. Invalid settings stop the
+// controller, so that sandboxes never run with fewer restrictions than intended.
+func sandboxRestrictions(conf *config.EnvConfig) runtimes.Sandbox {
+	var sandbox runtimes.Sandbox
+	if conf.RuntimeSandboxVaultRole != "" {
+		if conf.RuntimeVaultAddress == "" {
+			panic(errors.New("RUNTIME_SANDBOX_VAULT_ROLE needs RUNTIME_VAULT_ADDRESS"))
+		}
+		tokens, err := runtimes.NewVaultSpaceTokens(valueOr(conf.VaultAddress, conf.RuntimeVaultAddress), conf.VaultUsername, conf.VaultPassword, conf.RuntimeSandboxVaultRole)
+		if err != nil {
+			panic(fmt.Errorf("invalid sandbox secret access: %v", err))
+		}
+		sandbox.Tokens = tokens
+	} else if conf.RuntimeVaultAddress != "" {
+		fmt.Println("RUNTIME_SANDBOX_VAULT_ROLE is not set: sandboxes can read the secrets of every space")
+	}
+	if conf.RuntimeSandboxNetworkPolicy {
+		network, err := runtimes.ParseSandboxNetwork(conf.RuntimeSandboxAllowedEgress, conf.RuntimeSandboxDeniedCIDRs)
+		if err != nil {
+			panic(fmt.Errorf("invalid sandbox network access: %v", err))
+		}
+		sandbox.Network = network
+	} else {
+		fmt.Println("RUNTIME_SANDBOX_NETWORK_POLICY is not enabled: the network access of sandboxes is not restricted")
+	}
+	return sandbox
 }
 
 // subscribeObservations records the observations that runtime workers publish.
