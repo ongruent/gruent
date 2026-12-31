@@ -1173,7 +1173,7 @@ func (x *CancelRunResponse) GetRun() *Run {
 }
 
 // Report is the canonical JSON artifact stored at ReportRef.storageKey. apiVersion is
-// "gruent.com/v1" and kind is "ChannelTestReport".
+// "gruent.io/v1" and kind is "ChannelTestReport".
 type Report struct {
 	state         protoimpl.MessageState
 	sizeCache     protoimpl.SizeCache

@@ -47,7 +47,7 @@ class ConnectionHydrationTest {
   private fun bundle(vararg connections: String) = DependencyBundle.parse(
     """
     {
-      "apiVersion": "gruent.com/v1",
+      "apiVersion": "gruent.io/v1",
       "kind": "DependencyBundle",
       "metadata": {"orgId": "org1", "spaceId": "space1", "channelId": "$CHANNEL_ID", "channelName": "Ticks"},
       "models": null,

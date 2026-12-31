@@ -56,7 +56,7 @@ export type LatencyMetrics = {
 }
 
 export type TestRunReport = {
-  apiVersion: 'gruent.com/v1'
+  apiVersion: 'gruent.io/v1'
   kind: 'ChannelTestReport'
   run: TestRun
   latencyMs: LatencyMetrics
