@@ -13,8 +13,10 @@ service ControllerService {
   // Unpublish sets the desired state of the channel to unpublished.
   rpc Unpublish (UnpublishRequest) returns (UnpublishResponse) {}
   rpc Status (StatusRequest) returns (StatusResponse) {}
-  // DeleteDeployments stops and forgets every deployment of a channel, in all environments. Call it
-  // before deleting the channel. It succeeds if the channel has no deployments, and can be retried.
+  // DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
+  // stop a channel that is kept, use Unpublish. It removes the channel's workers, route and deployment
+  // records in every environment, but keeps stored plans and other artifacts. It succeeds if the
+  // channel has no deployments, and can be retried.
   rpc DeleteDeployments (DeleteDeploymentsRequest) returns (DeleteDeploymentsResponse) {}
   // InputTarget resolves the selected published channel's single HTTP source binding. This exposes
   // submission routing, not connection credentials or raw channel configuration.

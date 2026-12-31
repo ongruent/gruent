@@ -30,8 +30,10 @@ type ControllerServiceClient interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(ctx context.Context, in *UnpublishRequest, opts ...grpc.CallOption) (*UnpublishResponse, error)
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
-	// DeleteDeployments stops and forgets every deployment of a channel, in all environments. Call it
-	// before deleting the channel. It succeeds if the channel has no deployments, and can be retried.
+	// DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
+	// stop a channel that is kept, use Unpublish. It removes the channel's workers, route and deployment
+	// records in every environment, but keeps stored plans and other artifacts. It succeeds if the
+	// channel has no deployments, and can be retried.
 	DeleteDeployments(ctx context.Context, in *DeleteDeploymentsRequest, opts ...grpc.CallOption) (*DeleteDeploymentsResponse, error)
 	// InputTarget resolves the selected published channel's single HTTP source binding. This exposes
 	// submission routing, not connection credentials or raw channel configuration.
@@ -117,8 +119,10 @@ type ControllerServiceServer interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(context.Context, *UnpublishRequest) (*UnpublishResponse, error)
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
-	// DeleteDeployments stops and forgets every deployment of a channel, in all environments. Call it
-	// before deleting the channel. It succeeds if the channel has no deployments, and can be retried.
+	// DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
+	// stop a channel that is kept, use Unpublish. It removes the channel's workers, route and deployment
+	// records in every environment, but keeps stored plans and other artifacts. It succeeds if the
+	// channel has no deployments, and can be retried.
 	DeleteDeployments(context.Context, *DeleteDeploymentsRequest) (*DeleteDeploymentsResponse, error)
 	// InputTarget resolves the selected published channel's single HTTP source binding. This exposes
 	// submission routing, not connection credentials or raw channel configuration.
