@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -97,6 +99,11 @@ func (i *Ingress) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if seconds := reply.RetryAfterSeconds(); reply.Overflow && seconds > 0 {
+		w.Header().Set("Retry-After", strconv.FormatInt(seconds, 10))
+		writeError(w, http.StatusTooManyRequests, fmt.Sprintf("the channel reached its trigger rate limit, retry in %d seconds", seconds))
+		return
+	}
 	if reply.Overflow {
 		writeError(w, route.Binding.Overflow.HTTPStatus, "the channel is at capacity, retry later")
 		return

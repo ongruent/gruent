@@ -196,6 +196,15 @@ type RuntimePolicy struct {
 	ExecutionClass string      `json:"executionClass"`
 	Concurrency    Concurrency `json:"concurrency"`
 	Timeouts       Timeouts    `json:"timeouts"`
+	// RateLimit bounds how often triggers start executions. Without it, only Concurrency does. Only sandbox
+	// plans have one (see SandboxLimits).
+	RateLimit *RateLimit `json:"rateLimit,omitempty"`
+}
+
+// RateLimit bounds the executions that triggers can start in any 60 seconds, whatever their type. The
+// runtime refuses further triggers and tells the source when to retry (see routing.Reply).
+type RateLimit struct {
+	MaxTriggersPerMinute int `json:"maxTriggersPerMinute"`
 }
 
 // Timeouts bound the duration of executions. Zero means no channel-specific limit.
@@ -211,8 +220,8 @@ type DeploymentPolicy struct {
 // AllocationModeStatic is the only allocation mode: resources are fixed by the user's configuration.
 const AllocationModeStatic = "static"
 
-// Resources is the static memory contract of a channel. It is the same for shared and dedicated
-// runtimes:
+// Resources is the static resource contract of a channel. Its memory contract is the same for shared and
+// dedicated runtimes:
 //
 //   - In a dedicated runtime, MemoryMiB can be used as the container memory limit.
 //   - In a shared runtime (one JVM running many channels), MemoryReservationMiB is a scheduling
@@ -222,8 +231,12 @@ const AllocationModeStatic = "static"
 //
 // MemoryReservationMiB always equals MemoryMiB: the full budget is reserved, with no discount for
 // overlapping plugins or low observed usage.
+//
+// CPUMillis is the CPU limit of a dedicated runtime's container, in thousandths of a core. Zero means no
+// limit. Only sandbox plans have one (see SandboxLimits).
 type Resources struct {
 	AllocationMode       string `json:"allocationMode"`
 	MemoryMiB            int    `json:"memoryMiB"`
 	MemoryReservationMiB int    `json:"memoryReservationMiB"`
+	CPUMillis            int    `json:"cpuMillis,omitempty"`
 }

@@ -183,9 +183,18 @@ func TestTriggerTimer(t *testing.T) {
 	if _, err := newControllerGRPC(fakeDeployments{}).TriggerTimer(ctx, &pb.TriggerTimerRequest{}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("got %v, want InvalidArgument", err)
 	}
-	for _, want := range []error{deployments.ErrSandboxNotRunning, deployments.ErrNoTimer} {
-		if _, err := newControllerGRPC(fakeDeployments{err: want}).TriggerTimer(ctx, &pb.TriggerTimerRequest{ChannelId: "c1"}); status.Code(err) != codes.FailedPrecondition {
-			t.Fatalf("got %v, want FailedPrecondition", err)
+	for _, tc := range []struct {
+		err  error
+		want codes.Code
+	}{
+		{deployments.ErrSandboxNotRunning, codes.FailedPrecondition},
+		{deployments.ErrNoTimer, codes.FailedPrecondition},
+		{deployments.ErrNoAnswer, codes.DeadlineExceeded},
+		{&deployments.LimitError{Reason: "limit reached"}, codes.ResourceExhausted},
+	} {
+		_, err := newControllerGRPC(fakeDeployments{err: tc.err}).TriggerTimer(ctx, &pb.TriggerTimerRequest{ChannelId: "c1"})
+		if status.Code(err) != tc.want || status.Convert(err).Message() != tc.err.Error() {
+			t.Fatalf("got %v, want %v: %v", err, tc.want, tc.err)
 		}
 	}
 }

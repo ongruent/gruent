@@ -31,10 +31,15 @@ class Admission(val maxConcurrent: Int, val maxQueued: Int) {
     }
   }
 
+  /** Gives up a reserved place without running anything. */
+  fun release() {
+    admitted.decrementAndGet()
+  }
+
   /** Runs an admitted execution once a slot is free, and releases its place afterwards. */
   suspend fun <T> run(block: suspend () -> T): T = try {
     slots.withPermit { block() }
   } finally {
-    admitted.decrementAndGet()
+    release()
   }
 }

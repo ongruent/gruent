@@ -92,6 +92,8 @@ type Worker struct {
 	PlanVersion  string
 	PlanKey      string
 	MemoryMiB    int
+	// CPUMillis is the worker's CPU limit in thousandths of a core. Zero means no limit.
+	CPUMillis int
 }
 
 // Deployer applies and deletes runtime workers.
@@ -216,7 +218,10 @@ func (d *Deployer) deployment(worker Worker) object {
 			fromVaultSecret(workers.EnvVaultPassword),
 		)
 	}
-	memory := fmt.Sprintf("%dMi", worker.MemoryMiB+d.Config.OverheadMiB)
+	resources := object{"memory": fmt.Sprintf("%dMi", worker.MemoryMiB+d.Config.OverheadMiB)}
+	if worker.CPUMillis > 0 {
+		resources["cpu"] = fmt.Sprintf("%dm", worker.CPUMillis)
+	}
 	pullPolicy := d.Config.ImagePullPolicy
 	if pullPolicy == "" {
 		pullPolicy = "IfNotPresent"
@@ -251,8 +256,8 @@ func (d *Deployer) deployment(worker Worker) object {
 						"imagePullPolicy": pullPolicy,
 						"env":             env,
 						"resources": object{
-							"requests": object{"memory": memory},
-							"limits":   object{"memory": memory},
+							"requests": resources,
+							"limits":   resources,
 						},
 					}},
 				},

@@ -41,7 +41,7 @@ sandboxes:
    `{"data":…}` envelope. In `async` mode the API answers `202 Accepted` with `{"invocationId":…}` once the
    worker admits the execution.
 3. Requests for channels without a published route still go to the legacy trigger. A routed channel answers
-   `404`/`405` for other paths and methods, `429` when the worker is at capacity, `503` when no worker
+   `404`/`405` for other paths and methods, `429` when the worker is at capacity or reached its plan's trigger rate limit, `503` when no worker
    serves the channel (e.g. while it starts), `504` after the source's response timeout and `502` for
    other invocation failures.
 
@@ -130,7 +130,8 @@ runtime could tell when an execution finished. The Kotlin contract replaces it w
 downstream edge and fan-in by counting upstream completions, `withTimeout(maxInvocationMs)`, and failure of
 any step cancelling the execution. `Admission` enforces `maxConcurrentExecutions` and
 `maxQueuedExecutions`; work beyond both is overflow (timers skip the tick, HTTP answers 429 through the
-reply). Invocations for another plan version, channel, deployment or binding are rejected.
+reply). `RateLimiter` enforces the plan's `rateLimit`, if it has one, across all triggers of the deployment: the
+reply to a refused trigger also says how long to wait. Invocations for another plan version, channel, deployment or binding are rejected.
 
 **Payload types.** The source step deserializes the trigger's JSON once, and steps pass the `JsonElement`
 along. It is immutable, so branches share it and a step that changes the data emits a new value. Before a step

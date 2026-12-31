@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/ongruent/gruent/libs/engine/routing"
 	"github.com/ongruent/gruent/libs/engine/steps"
 	"github.com/ongruent/gruent/services/controller/internal/artifacts"
 	"github.com/ongruent/gruent/services/controller/internal/plan"
@@ -56,6 +57,8 @@ type Input struct {
 	// deployment ID. A sandbox needs its deployment ID.
 	DeploymentID string
 	Environment  string
+	// SandboxLimits are the operator's limits. They only affect compilations for the sandbox environment.
+	SandboxLimits plan.SandboxLimits
 	// Config is the channel configuration as stored in app.channels.config.
 	Config []byte
 }
@@ -309,7 +312,7 @@ func (c *compilation) artifacts(graph plan.Graph, bindings plan.Bindings, polici
 		return nil, fmt.Errorf("encode plan: %w", err)
 	}
 
-	routing := plan.RoutingArtifact{
+	routingArtifact := plan.RoutingArtifact{
 		APIVersion:  plan.APIVersion,
 		Kind:        plan.KindSourceRouting,
 		Metadata:    metadata,
@@ -318,7 +321,7 @@ func (c *compilation) artifacts(graph plan.Graph, bindings plan.Bindings, polici
 		InputModels: inputModels(bindings, bundle.Models),
 		Concurrency: policies.Runtime.Concurrency,
 	}
-	encodedRouting, err := plan.Encode(routing)
+	encodedRouting, err := plan.Encode(routingArtifact)
 	if err != nil {
 		return nil, fmt.Errorf("encode routing artifact: %w", err)
 	}
@@ -326,7 +329,7 @@ func (c *compilation) artifacts(graph plan.Graph, bindings plan.Bindings, polici
 	return &Artifacts{
 		Plan:           p,
 		Bundle:         bundle,
-		Routing:        routing,
+		Routing:        routingArtifact,
 		EncodedPlan:    encodedPlan,
 		EncodedBundle:  encodedBundle,
 		EncodedRouting: encodedRouting,
@@ -368,6 +371,10 @@ func (c *compilation) policies(runtime runtimeConfig) plan.Policies {
 		}
 	}
 
+	// Applied after validation, so a channel that production would reject isn't accepted by a sandbox.
+	if c.input.Environment == routing.EnvironmentSandbox {
+		return c.input.SandboxLimits.Apply(policies)
+	}
 	return policies
 }
 

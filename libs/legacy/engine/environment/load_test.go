@@ -31,6 +31,28 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestLoadTellsUnsetPointersApartFromZero(t *testing.T) {
+	type config struct {
+		Zero  *int `env:"LOAD_TEST_ZERO"`
+		Unset *int `env:"LOAD_TEST_UNSET"`
+	}
+	t.Setenv("LOAD_TEST_ZERO", "0")
+	t.Setenv("LOAD_TEST_UNSET", "")
+
+	var got config
+	if err := Load(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Zero == nil || *got.Zero != 0 || got.Unset != nil {
+		t.Fatalf("got %+v", got)
+	}
+
+	t.Setenv("LOAD_TEST_ZERO", "none")
+	if err := Load(&got); err == nil || !strings.Contains(err.Error(), "LOAD_TEST_ZERO must be an integer") {
+		t.Fatalf("expected an invalid integer to be rejected, got %v", err)
+	}
+}
+
 func TestLoadReportsEveryInvalidVariableWithoutItsValue(t *testing.T) {
 	t.Setenv("LOAD_TEST_NAME", "")
 	t.Setenv("LOAD_TEST_PORT", "s3cret")

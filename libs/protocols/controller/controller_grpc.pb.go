@@ -32,7 +32,8 @@ type ControllerServiceClient interface {
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
 	// TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
 	// schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
-	// The tick is skipped if the sandbox is at capacity, like a scheduled one.
+	// Returns once the sandbox admitted the tick, or RESOURCE_EXHAUSTED with the reason if the sandbox is at
+	// capacity or reached its trigger rate limit.
 	TriggerTimer(ctx context.Context, in *TriggerTimerRequest, opts ...grpc.CallOption) (*TriggerTimerResponse, error)
 	// DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
 	// stop a channel that is kept, use Unpublish. It removes the channel's workers, routes and deployment
@@ -134,7 +135,8 @@ type ControllerServiceServer interface {
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
 	// TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
 	// schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
-	// The tick is skipped if the sandbox is at capacity, like a scheduled one.
+	// Returns once the sandbox admitted the tick, or RESOURCE_EXHAUSTED with the reason if the sandbox is at
+	// capacity or reached its trigger rate limit.
 	TriggerTimer(context.Context, *TriggerTimerRequest) (*TriggerTimerResponse, error)
 	// DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
 	// stop a channel that is kept, use Unpublish. It removes the channel's workers, routes and deployment

@@ -77,6 +77,7 @@ type State struct {
 	// The static resource and concurrency contract of the desired version, copied from the plan.
 	MemoryMiB               int
 	MemoryReservationMiB    int
+	CPUMillis               int // 0 means no limit
 	MaxConcurrentExecutions int
 	MaxQueuedExecutions     int
 

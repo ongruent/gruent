@@ -100,11 +100,13 @@ func TestIntegration(t *testing.T) {
 	}
 	fake := &fakeRuntimes{workers: map[string]runtimes.Worker{}}
 	service.Runtimes = fake
+	cpuMillis := 500
+	service.SandboxLimits.CPUMillis = &cpuMillis
 	sandbox, err := service.Publish(ctx, channelID, EnvironmentSandbox)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sandbox.ID == state.ID || sandbox.Environment != EnvironmentSandbox || sandbox.Worker != runtimes.WorkerName(sandbox.ID) {
+	if sandbox.ID == state.ID || sandbox.Environment != EnvironmentSandbox || sandbox.Worker != runtimes.WorkerName(sandbox.ID) || sandbox.CPUMillis != 500 {
 		t.Fatalf("unexpected sandbox: %+v", sandbox)
 	}
 	// The database keeps deployments off workers of another environment.

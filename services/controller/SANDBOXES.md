@@ -1,6 +1,6 @@
 # Sandbox lifecycle and promotion contract
 
-How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment, their routing and restricted access are implemented** (see [README.md](README.md#deployments-and-environments)); sessions and promotion are not.
+How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment, their routing, limits, and restricted access are implemented** (see [README.md](README.md#deployments-and-environments)); sessions and promotion are not.
 
 ```mermaid
 flowchart LR
@@ -94,7 +94,7 @@ A tested version can be promoted at any time after its session ends. The stored 
 
 ## Open core and cloud
 
-Open core has no deployment limits or allowances. Sandbox resource limits are off by default, and the session time limit is configurable and can be turned off.
+Open core has no deployment limits or allowances. [Sandbox limits](README.md#sandbox-limits) are off by default, and the session time limit is configurable and can be turned off.
 
 One policy check runs before starting a sandbox, promoting, or publishing directly. Open core always allows the action. The cloud fork uses the check for its own rules, including a free allowance per organization, and can return a reason for denying an action.
 

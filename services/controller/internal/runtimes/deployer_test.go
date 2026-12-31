@@ -73,6 +73,22 @@ func TestDeployAppliesSecretAndDeployment(t *testing.T) {
 	}
 }
 
+func TestDeploymentLimitsCPUOnlyIfTheWorkerHasALimit(t *testing.T) {
+	deployer := &Deployer{Config: Config{OverheadMiB: 256}}
+	for cpuMillis, want := range map[int]string{
+		0:   `"resources":{"limits":{"memory":"384Mi"},"requests":{"memory":"384Mi"}}`,
+		500: `"resources":{"limits":{"cpu":"500m","memory":"384Mi"},"requests":{"cpu":"500m","memory":"384Mi"}}`,
+	} {
+		encoded, err := json.Marshal(deployer.deployment(Worker{MemoryMiB: 128, CPUMillis: cpuMillis}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(encoded), want) {
+			t.Errorf("deployment does not contain %s:\n%s", want, encoded)
+		}
+	}
+}
+
 func TestDeployPassesVaultCredentialsThroughASecret(t *testing.T) {
 	kube, requests := fakeKube(t, http.StatusOK)
 	deployer := &Deployer{Kube: kube, Config: Config{
