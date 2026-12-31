@@ -17,8 +17,7 @@ import java.time.Instant
 data class Observation(
     val apiVersion: String = "gruent.io/v1",
     val kind: String = "RuntimeObservation",
-    /** Null if the worker was deployed without a deployment ID. */
-    val deploymentId: String? = null,
+    val deploymentId: String,
     val channelId: String,
     val planVersion: String,
     /** [APPLIED], [FAILED] or [STOPPED]. */
@@ -32,17 +31,16 @@ data class Observation(
         const val FAILED = "failed"
         const val STOPPED = "stopped"
 
-        /** [id] is the deployment ID, or the channel ID of a worker without one. */
-        fun subject(id: String) = "gruent.v1.runtime.observations.$id"
+        fun subject(deploymentId: String) = "gruent.v1.runtime.observations.$deploymentId"
     }
 }
 
 /** Publishes observations. Reporting is best effort: the runtime keeps serving if the controller is away. */
 class ObservationReporter(
     private val bus: MessageBus,
+    private val deploymentId: String,
     private val channelId: String,
     private val planVersion: String,
-    private val deploymentId: String? = null,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val log = LoggerFactory.getLogger(ObservationReporter::class.java)
@@ -58,12 +56,12 @@ class ObservationReporter(
         )
         try {
             bus.publish(
-                Observation.subject(deploymentId ?: channelId),
+                Observation.subject(deploymentId),
                 InvocationJson.encodeToString(Observation.serializer(), observation).toByteArray()
             )
             bus.flush()
         } catch (e: Exception) {
-            log.warn("Could not report status {} of channel {}: {}", status, channelId, e.message)
+            log.warn("Could not report status {} of deployment {} of channel {}: {}", status, deploymentId, channelId, e.message)
         }
     }
 }
