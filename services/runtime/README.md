@@ -62,7 +62,7 @@ runtime, run `pnpm nx run runtime:image` and restart the channel's worker so tha
 
 ```bash
 docker exec gruent-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf \
-  -n gruent-runtime rollout restart deployment -l gruent.com/channel-id=<channel ID>
+  -n gruent-runtime rollout restart deployment -l gruent.io/channel-id=<channel ID>
 ```
 
 ## Configuration

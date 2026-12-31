@@ -171,7 +171,7 @@ func TestDeploymentKeepsStableSelectorAndLabelKeys(t *testing.T) {
 	if err := json.Unmarshal(encoded, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	wantSelector := map[string]string{"gruent.com/deployment-id": "d1", "app.kubernetes.io/component": "runtime-worker"}
+	wantSelector := map[string]string{"gruent.io/deployment-id": "d1", "app.kubernetes.io/component": "runtime-worker"}
 	if !maps.Equal(decoded.Spec.Selector.MatchLabels, wantSelector) {
 		t.Errorf("selector changed: got %v, want %v", decoded.Spec.Selector.MatchLabels, wantSelector)
 	}
@@ -181,15 +181,15 @@ func TestDeploymentKeepsStableSelectorAndLabelKeys(t *testing.T) {
 				t.Errorf("labels %v do not match selector key %s=%s", labels, key, value)
 			}
 		}
-		for key, value := range map[string]string{"gruent.com/environment": "production", "gruent.com/channel-id": "AbC123", "gruent.com/space-id": "s1"} {
+		for key, value := range map[string]string{"gruent.io/environment": "production", "gruent.io/channel-id": "AbC123", "gruent.io/space-id": "s1"} {
 			if labels[key] != value {
 				t.Errorf("labels %v lack %s=%s", labels, key, value)
 			}
 		}
 	}
 	for _, annotations := range []map[string]string{decoded.Metadata.Annotations, decoded.Spec.Template.Metadata.Annotations} {
-		if annotations["gruent.com/plan-version"] != "sha256:1" {
-			t.Errorf("annotations %v lack gruent.com/plan-version", annotations)
+		if annotations["gruent.io/plan-version"] != "sha256:1" {
+			t.Errorf("annotations %v lack gruent.io/plan-version", annotations)
 		}
 	}
 }

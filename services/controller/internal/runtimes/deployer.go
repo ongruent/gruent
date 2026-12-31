@@ -26,18 +26,18 @@ import (
 
 // Labels of runtime worker objects.
 //
-// The gruent.com/ keys are stable technical identities, independent of the marketing domain. LabelDeployment is
+// The gruent.io/ keys must stay stable. Only channel-named workers use gruent.com/ keys. LabelDeployment is
 // part of each Deployment's spec.selector, which Kubernetes treats as immutable: changing the key would make
 // every apply to an existing worker Deployment fail.
 const (
 	LabelComponent   = "app.kubernetes.io/component"
 	LabelManagedBy   = "app.kubernetes.io/managed-by"
-	LabelDeployment  = "gruent.com/deployment-id"
-	LabelEnvironment = "gruent.com/environment"
-	LabelChannel     = "gruent.com/channel-id"
-	LabelSpace       = "gruent.com/space-id"
+	LabelDeployment  = "gruent.io/deployment-id"
+	LabelEnvironment = "gruent.io/environment"
+	LabelChannel     = "gruent.io/channel-id"
+	LabelSpace       = "gruent.io/space-id"
 	// AnnotationPlanVersion records the plan version a worker runs.
-	AnnotationPlanVersion = "gruent.com/plan-version"
+	AnnotationPlanVersion = "gruent.io/plan-version"
 	ComponentName         = "runtime-worker"
 )
 
