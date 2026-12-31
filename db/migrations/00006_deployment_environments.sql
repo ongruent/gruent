@@ -30,19 +30,6 @@ ALTER TABLE app.channel_deployments ALTER COLUMN environment DROP DEFAULT;
 
 CREATE INDEX idx_channel_deployments_worker_id ON app.channel_deployments(worker_id);
 
--- Existing workers are named after their channel and keep running under that name. Their Deployment
--- selector is immutable, so the controller replaces them the next time the channel is published.
-INSERT INTO app.runtime_workers (name, environment)
-SELECT DISTINCT 'channel-' || lower(channel_id), 'production'
-FROM app.channel_deployments
-WHERE desired_version IS NOT NULL;
-
-UPDATE app.channel_deployments d
-SET worker_id = w.id
-FROM app.runtime_workers w
-WHERE d.desired_version IS NOT NULL
-  AND w.name = 'channel-' || lower(d.channel_id);
-
 -- +goose Down
 -- Only production deployments can be represented without an environment.
 DELETE FROM app.channel_deployments WHERE environment <> 'production';

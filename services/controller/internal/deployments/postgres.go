@@ -129,25 +129,20 @@ func (s *PostgresStore) AssignWorker(ctx context.Context, deploymentID, worker s
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
 	queries := sqlcdb.New(tx)
 
-	previous, err := queries.GetChannelDeploymentByID(ctx, deploymentID)
+	deployment, err := queries.GetChannelDeploymentByID(ctx, deploymentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return State{}, ErrNotFound
 	}
 	if err != nil {
 		return State{}, err
 	}
-	assigned, err := queries.UpsertRuntimeWorker(ctx, worker, previous.Environment)
+	assigned, err := queries.UpsertRuntimeWorker(ctx, worker, deployment.Environment)
 	if err != nil {
 		return State{}, err
 	}
 	row, err := queries.SetChannelDeploymentWorker(ctx, &assigned.ID, deploymentID)
 	if err != nil {
 		return State{}, err
-	}
-	if previous.WorkerID != nil {
-		if err := queries.DeleteUnusedRuntimeWorker(ctx, *previous.WorkerID); err != nil {
-			return State{}, err
-		}
 	}
 	state := stateFromRow(row)
 	state.Worker = assigned.Name

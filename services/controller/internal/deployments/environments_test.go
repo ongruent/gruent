@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/ongruent/gruent/libs/engine/routing"
@@ -13,16 +12,14 @@ import (
 	"github.com/ongruent/gruent/services/controller/internal/runtimes"
 )
 
-// fakeRuntimes records the workers that exist and the order of calls.
+// fakeRuntimes records the workers that exist.
 type fakeRuntimes struct {
 	workers   map[string]runtimes.Worker
-	calls     []string
 	deployErr error
 	removeErr error
 }
 
 func (f *fakeRuntimes) Deploy(_ context.Context, worker runtimes.Worker) error {
-	f.calls = append(f.calls, "deploy "+worker.Name)
 	if f.deployErr != nil {
 		return f.deployErr
 	}
@@ -31,7 +28,6 @@ func (f *fakeRuntimes) Deploy(_ context.Context, worker runtimes.Worker) error {
 }
 
 func (f *fakeRuntimes) Remove(_ context.Context, name string) error {
-	f.calls = append(f.calls, "remove "+name)
 	if f.removeErr != nil {
 		return f.removeErr
 	}
@@ -129,93 +125,6 @@ func TestSandboxNeverChangesProduction(t *testing.T) {
 	unchanged("stopping a sandbox")
 }
 
-// legacyService returns a service whose channel was published before deployments had IDs, as migration
-// 00006_deployment_environments records it.
-func legacyService(t *testing.T) (*Service, *fakeRuntimes, State) {
-	t.Helper()
-	service, _, store, _ := newService(timerChannel(256))
-	state, err := service.Publish(context.Background(), "c1", EnvironmentProduction)
-	if err != nil {
-		t.Fatal(err)
-	}
-	state, err = store.AssignWorker(context.Background(), state.ID, "channel-c1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	fake := &fakeRuntimes{workers: map[string]runtimes.Worker{"channel-c1": {}}}
-	service.Runtimes = fake
-	return service, fake, state
-}
-
-func TestLegacyWorkerKeepsReportingUntilItIsReplaced(t *testing.T) {
-	ctx := context.Background()
-	service, fake, state := legacyService(t)
-	version := state.DesiredVersion()
-
-	state, err := observe(t, service, "", version, ObservedApplied)
-	if err != nil || !state.Converged() {
-		t.Fatalf("the legacy worker's report was not recorded: %+v, %v", state, err)
-	}
-	if _, err := service.Publish(ctx, "c1", EnvironmentSandbox); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := fake.workers["channel-c1"]; !ok {
-		t.Fatal("starting a sandbox removed the legacy production worker")
-	}
-
-	// Publishing the same version replaces the worker, removing the old one first.
-	fake.calls = nil
-	state, err = service.Publish(ctx, "c1", EnvironmentProduction)
-	if err != nil || state.Worker != productionWorker {
-		t.Fatalf("unexpected state %+v, %v", state, err)
-	}
-	if want := []string{"remove channel-c1", "deploy " + productionWorker}; !slices.Equal(fake.calls, want) {
-		t.Fatalf("got calls %v, want %v", fake.calls, want)
-	}
-	if _, err := observe(t, service, state.ID, version, ObservedApplied); err != nil {
-		t.Fatal(err)
-	}
-	// The old worker finishes draining after the new one started.
-	state, err = observe(t, service, "", version, ObservedStopped)
-	if err != nil || !state.Converged() {
-		t.Fatalf("the replaced worker's report changed production: %+v, %v", state, err)
-	}
-
-	fake.calls = nil
-	if _, err := service.Publish(ctx, "c1", EnvironmentProduction); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"deploy " + productionWorker}; !slices.Equal(fake.calls, want) {
-		t.Fatalf("got calls %v, want %v", fake.calls, want)
-	}
-}
-
-func TestFailedLegacyReplacementIsRetried(t *testing.T) {
-	ctx := context.Background()
-	service, fake, _ := legacyService(t)
-	fake.removeErr = errors.New("unavailable")
-	state, err := service.Publish(ctx, "c1", EnvironmentProduction)
-	var deployErr *DeployError
-	if !errors.As(err, &deployErr) || state.Worker != "channel-c1" {
-		t.Fatalf("unexpected state %+v, %v", state, err)
-	}
-	fake.removeErr = nil
-	if state, err = service.Publish(ctx, "c1", EnvironmentProduction); err != nil || state.Worker != productionWorker || len(fake.workers) != 1 {
-		t.Fatalf("unexpected state %+v with workers %v, %v", state, fake.workers, err)
-	}
-}
-
-func TestUnpublishRemovesLegacyWorker(t *testing.T) {
-	service, fake, state := legacyService(t)
-	if _, err := service.Unpublish(context.Background(), "c1", EnvironmentProduction); err != nil || len(fake.workers) != 0 {
-		t.Fatalf("workers %v remain, %v", fake.workers, err)
-	}
-	state, err := observe(t, service, "", state.DesiredVersion(), ObservedStopped)
-	if err != nil || state.ObservedStatus != ObservedStopped {
-		t.Fatalf("stop was not recorded: %+v, %v", state, err)
-	}
-}
-
 func TestObservationOfAnotherChannelsDeploymentIsRejected(t *testing.T) {
 	service, _, _, source := newService(timerChannel(256))
 	source["c2"] = timerChannel(256)
@@ -226,6 +135,9 @@ func TestObservationOfAnotherChannelsDeploymentIsRejected(t *testing.T) {
 	var invalid *InvalidObservationError
 	if _, err := observe(t, service, other.ID, other.DesiredVersion(), ObservedApplied); !errors.As(err, &invalid) {
 		t.Fatalf("expected the report to be rejected, got %v", err)
+	}
+	if _, err := observe(t, service, "", other.DesiredVersion(), ObservedApplied); !errors.As(err, &invalid) {
+		t.Fatalf("expected a report without a deployment to be rejected, got %v", err)
 	}
 	if _, err := observe(t, service, "missing", other.DesiredVersion(), ObservedApplied); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound, got %v", err)

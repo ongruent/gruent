@@ -119,17 +119,12 @@ func TestIntegration(t *testing.T) {
 		t.Fatalf("the sandbox changed production: %+v, want %+v (%v)", production, observed, err)
 	}
 
-	// A worker named after the channel is replaced when production is published, and forgotten.
-	legacy := "channel-" + channelID
-	if _, err := service.Store.AssignWorker(ctx, state.ID, legacy); err != nil {
-		t.Fatal(err)
-	}
-	replaced, err := service.Publish(ctx, channelID, EnvironmentProduction)
-	if err != nil || replaced.Worker != runtimes.WorkerName(state.ID) {
-		t.Fatalf("the legacy worker was not replaced: %+v (%v)", replaced, err)
+	republished, err := service.Publish(ctx, channelID, EnvironmentProduction)
+	if err != nil || republished.ID != state.ID || republished.Worker != runtimes.WorkerName(state.ID) {
+		t.Fatalf("unexpected production deployment: %+v (%v)", republished, err)
 	}
 	workerCount := func() (count int) {
-		names := []string{legacy, replaced.Worker, sandbox.Worker}
+		names := []string{republished.Worker, sandbox.Worker}
 		if err := pool.QueryRow(ctx, "SELECT count(*) FROM app.runtime_workers WHERE name = ANY($1)", names).Scan(&count); err != nil {
 			t.Fatal(err)
 		}

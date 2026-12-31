@@ -49,18 +49,16 @@ const (
 // ObservationSubjects matches every worker's observation subject.
 const ObservationSubjects = "gruent.v1.runtime.observations.*"
 
-// ObservationSubject returns the NATS subject that a deployment's runtime worker reports to. Workers
-// without a deployment ID report to their channel ID instead.
+// ObservationSubject returns the NATS subject that a deployment's runtime worker reports to.
 func ObservationSubject(deploymentID string) string {
 	return fmt.Sprintf("gruent.v1.runtime.observations.%s", deploymentID)
 }
 
 // Observation is a runtime worker's report about the plan version it serves.
 type Observation struct {
-	APIVersion string `json:"apiVersion"`
-	Kind       string `json:"kind"`
-	// DeploymentID is empty for workers deployed before deployments had IDs.
-	DeploymentID string    `json:"deploymentId,omitempty"`
+	APIVersion   string    `json:"apiVersion"`
+	Kind         string    `json:"kind"`
+	DeploymentID string    `json:"deploymentId"`
 	ChannelID    string    `json:"channelId"`
 	PlanVersion  string    `json:"planVersion"`
 	Status       string    `json:"status"`

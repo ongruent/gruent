@@ -7,9 +7,6 @@
 // plan's "replace" publish strategy: the old worker drains its in-flight executions within the
 // termination grace period. Unpublishing deletes the Deployment.
 //
-// Workers deployed before channels had several deployments are named channel-<channel ID> and select their
-// pods by channel. They keep running until their channel is published again, which replaces them.
-//
 // Credentials for artifact storage are kept in one Secret (runtime-artifact-storage) that the controller
 // applies to the runtime namespace, and Vault credentials, with which workers resolve the secrets of their
 // plan's connections, in another (runtime-vault).
@@ -19,16 +16,15 @@ import (
 	"context"
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/ongruent/gruent/libs/engine/workers"
 )
 
 // Labels of runtime worker objects.
 //
-// The gruent.io/ keys must stay stable. Only channel-named workers use gruent.com/ keys. LabelDeployment is
-// part of each Deployment's spec.selector, which Kubernetes treats as immutable: changing the key would make
-// every apply to an existing worker Deployment fail.
+// The gruent.io/ keys must stay stable. LabelDeployment is part of each Deployment's spec.selector, which
+// Kubernetes treats as immutable: changing the key would make every apply to an existing worker Deployment
+// fail.
 const (
 	LabelComponent   = "app.kubernetes.io/component"
 	LabelManagedBy   = "app.kubernetes.io/managed-by"
@@ -107,16 +103,6 @@ type Deployer struct {
 // valid in object names.
 func WorkerName(deploymentID string) string {
 	return "deployment-" + deploymentID
-}
-
-// legacyWorkerPrefix starts the names of workers that are named after their channel. Migration
-// 00006_deployment_environments recorded them.
-const legacyWorkerPrefix = "channel-"
-
-// IsLegacyWorker reports whether a worker is named after its channel. Such workers have an immutable
-// selector on the channel ID and report observations without a deployment ID.
-func IsLegacyWorker(name string) bool {
-	return strings.HasPrefix(name, legacyWorkerPrefix)
 }
 
 // Deploy applies the deployment's worker for the plan version.

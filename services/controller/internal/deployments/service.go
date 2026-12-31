@@ -79,9 +79,8 @@ type Store interface {
 	GetByID(ctx context.Context, deploymentID string) (State, error)
 	// List returns the channel's deployments in every environment.
 	List(ctx context.Context, channelID string) ([]State, error)
-	// AssignWorker records the worker that runs a deployment, and forgets its previous worker if no
-	// other deployment uses it. It returns ErrNotFound if the deployment does not exist, and fails if the
-	// worker belongs to another environment.
+	// AssignWorker records the worker that runs a deployment. It returns ErrNotFound if the deployment
+	// does not exist, and fails if the worker belongs to another environment.
 	AssignWorker(ctx context.Context, deploymentID, worker string) (State, error)
 	// DeleteAll forgets the channel's deployments, and their workers if no other deployment uses them.
 	DeleteAll(ctx context.Context, channelID string) error
@@ -208,14 +207,6 @@ func (s *Service) Publish(ctx context.Context, channelID, environment string) (S
 func (s *Service) deploy(ctx context.Context, state State) (State, error) {
 	name := runtimes.WorkerName(state.ID)
 	if state.Worker != name {
-		// The selector of a channel-named worker can't be changed, so the worker is replaced. It is removed
-		// first: two workers would both run the channel's timers. Both steps can be retried, because the
-		// new worker is recorded only once the old one is gone.
-		if runtimes.IsLegacyWorker(state.Worker) {
-			if err := s.Runtimes.Remove(ctx, state.Worker); err != nil {
-				return state, &DeployError{Err: err}
-			}
-		}
 		// Recorded before the worker is applied, so that a worker that may exist is always known.
 		assigned, err := s.Store.AssignWorker(ctx, state.ID, name)
 		if err != nil {

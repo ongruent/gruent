@@ -126,8 +126,6 @@ Workers are recorded in `app.runtime_workers`, apart from the deployments that r
 
 After recording the desired version and its route entry, `Publish` applies the deployment's runtime worker (`internal/runtimes`): a `deployment-<deployment ID>` Kubernetes Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
 
-Workers from before deployments had IDs are named `channel-<channel ID>`. They keep running, and their reports count for production, until the channel is published again. Their selector is immutable, so publishing deletes the old worker and then creates the new one, even if the plan is unchanged. Build and roll out the runtime image together with the controller: an older runtime doesn't report its deployment ID, so the controller ignores its reports.
-
 Workers report `applied`, `failed` and `stopped` on `gruent.v1.runtime.observations.<deployment ID>`. The controller subscribes when `NATS_URL` is set and records them with `RecordObserved`, ignoring `stopped` reports for versions that are no longer desired. See `services/runtime/README.md` for the worker side, decisions and limitations.
 
 Pool provisioning, shared workers, presigned artifact URLs and periodic reconciliation of desired state are not implemented.
