@@ -76,6 +76,22 @@ Dedicated and shared runtimes use the same contract. In a dedicated runtime, `me
 
 The plan's publish strategy is `replace`. A runtime that applies a new version stops admitting work to the previous version, lets in-flight executions finish, and then switches to the new version.
 
+### Sandbox limits
+
+An operator can limit sandbox deployments with these environment variables of the controller. An unset limit is off, which is the default for all of them. An invalid value stops the controller from starting.
+
+| Variable | Range | Effect |
+| --- | --- | --- |
+| `SANDBOX_MAX_MEMORY_MIB` | 64–16384 | Caps `memoryMiB`. The worker's container still gets the runtime overhead on top. |
+| `SANDBOX_MAX_CPU_MILLIS` | 100–64000 | CPU request and limit of the worker's container, in thousandths of a core. |
+| `SANDBOX_MAX_CONCURRENT_EXECUTIONS` | 1–1000 | Caps `maxConcurrentExecutions`. |
+| `SANDBOX_MAX_QUEUED_EXECUTIONS` | 0–10000 | Caps `maxQueuedExecutions`. 0 turns the queue off. |
+| `SANDBOX_MAX_TRIGGERS_PER_MINUTE` | 1–100000 | Executions that triggers can start in any 60 seconds. |
+
+Caps lower a channel's own setting if it is higher, and never raise it. The compiler applies the limits to sandbox plans only, so they never change a production plan or its version. A sandbox gets changed limits the next time it is published.
+
+The sandbox's worker enforces the trigger rate, because HTTP requests and manual timer triggers both reach it, from any number of API processes. Triggers that are refused don't count towards the rate, and the count starts over when the worker restarts. An HTTP trigger beyond a limit gets `429` with the reason, and with `Retry-After` for the trigger rate. `TriggerTimer` waits until the worker admits the trigger and returns `RESOURCE_EXHAUSTED` with the reason.
+
 ## Step library steps
 
 Steps created from the step library (`libs/engine/steps`) carry `metadata.pluginType` and `metadata.pluginVersion`. The compiler resolves that exact definition from the library embedded in the binary, validates the configuration against its schema (errors are reported at `/config/<field>`), and pins the definition's digest in the plan step (`definition`). Their dependencies are the values of named selects: `models` and `connections`. A source's model field declares its output; other steps use `inputModelId` and `outputModelId`. Library steps declare no ports, so their inputs accept any type.
@@ -117,7 +133,7 @@ A channel's production and its sandbox are routed separately. `routing.Target` d
 
 The path and subject are part of the plan's bindings, so a sandbox plan never has the same version as a production plan. An entry whose routing artifact uses another deployment's path or subject fails verification, and workers reject invocations that name another deployment.
 
-`libs/engine/routing` also defines the `Invocation` message that sources publish to the binding's subject and the `Reply` that runtimes answer with, and `routing.Ingress`, the HTTP source that matches requests against the table and uses request/reply. The API hosts it at the paths above (`services/http-api/services/ingress`): it reconciles the table from artifact storage with read access and the controller's public signing keys (`ARTIFACT_STORAGE_*`, `ARTIFACT_SIGNING_KEYRING`), invokes runtime workers over `NATS_URL`, and sends requests for channels without a route to the legacy trigger. Runtime workers subscribe to their deployment's invocation subject and, until source services run, schedule their plan's timer bindings themselves. Sandboxes don't follow their timers' schedules: `TriggerTimer` (gRPC) publishes a timer invocation to a running sandbox instead. Running source services and consuming queues are later work.
+`libs/engine/routing` also defines the `Invocation` message that sources publish to the binding's subject and the `Reply` that runtimes answer with, and `routing.Ingress`, the HTTP source that matches requests against the table and uses request/reply. The API hosts it at the paths above (`services/http-api/services/ingress`): it reconciles the table from artifact storage with read access and the controller's public signing keys (`ARTIFACT_STORAGE_*`, `ARTIFACT_SIGNING_KEYRING`), invokes runtime workers over `NATS_URL`, and sends requests for channels without a route to the legacy trigger. Runtime workers subscribe to their deployment's invocation subject and, until source services run, schedule their plan's timer bindings themselves. Sandboxes don't follow their timers' schedules: `TriggerTimer` (gRPC) sends a timer invocation to a running sandbox instead. Running source services and consuming queues are later work.
 
 ## Deployment state
 
@@ -131,11 +147,11 @@ Workers are recorded in `app.runtime_workers`, apart from the deployments that r
 
 ## Sandboxes and promotion
 
-[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Separate deployments and their routing exist so far, so a sandbox can run next to production without either receiving the other's triggers. The HTTP API doesn't expose starting sandboxes or triggering their timers yet; sessions, limits, and restricted secret and network access come first.
+[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Separate deployments and their routing exist so far, so a sandbox can run next to production without either receiving the other's triggers. The HTTP API doesn't expose starting sandboxes or triggering their timers yet; sessions and restricted secret and network access come first.
 
 ## Runtime workers
 
-After recording the desired version and its route entry, `Publish` applies the deployment's runtime worker (`internal/runtimes`): a `deployment-<deployment ID>` Kubernetes Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
+After recording the desired version and its route entry, `Publish` applies the deployment's runtime worker (`internal/runtimes`): a `deployment-<deployment ID>` Kubernetes Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead, and a CPU limit if the plan has one) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
 
 Workers report `applied`, `failed` and `stopped` on `gruent.v1.runtime.observations.<deployment ID>`. The controller subscribes when `NATS_URL` is set and records them with `RecordObserved`, ignoring `stopped` reports for versions that are no longer desired. See `services/runtime/README.md` for the worker side, decisions and limitations.
 

@@ -141,6 +141,21 @@ class ChannelWorkerTest {
   }
 
   @Test
+  fun `triggers beyond the rate limit overflow with the time to wait`() = runBlocking {
+    val limited = timerToLogPlanJson(cron = "@yearly").replace(""""executionClass": "standard",""", """"executionClass": "standard", "rateLimit": {"maxTriggersPerMinute": 2},""")
+    val worker = worker(limited, SANDBOX)
+    val replies = Collections.synchronizedList(mutableListOf<Reply>())
+    // Many more refused triggers than execution slots, so a leaked slot would show as a capacity overflow.
+    repeat(20) {
+      worker.handle(message(invocation(reply = ReplyPolicy(ReplyPolicy.MODE_ASYNC, 1000)), replies))?.join()
+    }
+
+    assertEquals(2, telemetry.executions.size)
+    assertEquals(listOf(Reply(), Reply()), replies.take(2))
+    assertTrue(replies.drop(2).all { it.overflow && it.retryAfterMs in 1L..60_000L }, "$replies")
+  }
+
+  @Test
   fun `async invocations are answered on admission`() = runBlocking {
     val worker = worker()
     gate.complete(Unit)

@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
 
 	"github.com/nats-io/nats.go"
+	"github.com/ongruent/gruent/libs/engine/routing"
 	"github.com/ongruent/gruent/libs/engine/workers"
 
 	"github.com/ongruent/gruent/libs/telemetry"
@@ -14,6 +16,7 @@ import (
 	"github.com/ongruent/gruent/services/controller/config"
 	"github.com/ongruent/gruent/services/controller/internal/artifactstore"
 	"github.com/ongruent/gruent/services/controller/internal/deployments"
+	"github.com/ongruent/gruent/services/controller/internal/plan"
 	"github.com/ongruent/gruent/services/controller/internal/runtimes"
 	sqlcService "github.com/ongruent/gruent/services/controller/internal/sqlc"
 )
@@ -29,6 +32,11 @@ func main() {
 	}
 	defer observability.Shutdown()
 
+	limits := sandboxLimits()
+	if err := limits.Validate(); err != nil {
+		panic(fmt.Errorf("invalid sandbox limits: %v", err))
+	}
+
 	channels := &deployments.PostgresChannels{Queries: sqlcService.Queries}
 	service := &deployments.Service{
 		Channels:  channels,
@@ -36,6 +44,8 @@ func main() {
 		Artifacts: artifactstore.Store,
 		Signer:    artifactstore.Signer,
 		Store:     &deployments.PostgresStore{Pool: sqlcService.Pool},
+
+		SandboxLimits: limits,
 	}
 
 	service.Runtimes = runtimeDeployer()
@@ -45,7 +55,7 @@ func main() {
 			panic(fmt.Errorf("failed to subscribe to runtime observations: %v", err))
 		}
 		defer connection.Close()
-		service.PublishInvocation = publishInvocation(connection)
+		service.Requester = natsRequester{connection}
 	} else {
 		fmt.Println("NATS_URL is not set: runtime observations are not recorded and sandbox timers can't be triggered")
 	}
@@ -53,6 +63,18 @@ func main() {
 	server := api.New(service)
 	fmt.Printf("Starting controller server on port %d...\n", config.EnvConf.ControllerServerPort)
 	server.Listen(config.EnvConf.ControllerServerPort)
+}
+
+// sandboxLimits returns the configured limits of sandbox deployments.
+func sandboxLimits() plan.SandboxLimits {
+	conf := config.EnvConf
+	return plan.SandboxLimits{
+		MemoryMiB:               conf.SandboxMaxMemoryMiB,
+		CPUMillis:               conf.SandboxMaxCPUMillis,
+		MaxConcurrentExecutions: conf.SandboxMaxConcurrentExecutions,
+		MaxQueuedExecutions:     conf.SandboxMaxQueuedExecutions,
+		MaxTriggersPerMinute:    conf.SandboxMaxTriggersPerMinute,
+	}
 }
 
 // runtimeDeployer returns the Kubernetes deployer of runtime workers, or nil if no cluster is configured.
@@ -121,20 +143,25 @@ func subscribeObservations(service *deployments.Service, url string) (*nats.Conn
 	return connection, nil
 }
 
-// publishInvocation returns a function that publishes a message and waits until the server received it.
-func publishInvocation(connection *nats.Conn) func(context.Context, string, []byte) error {
-	return func(ctx context.Context, subject string, data []byte) error {
-		// While disconnected, the client would buffer the message and deliver it at an arbitrary later time.
-		if !connection.IsConnected() {
-			return nats.ErrDisconnected
-		}
-		if err := connection.Publish(subject, data); err != nil {
-			return err
-		}
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		defer cancel()
-		return connection.FlushWithContext(ctx)
+// natsRequester invokes runtime workers with NATS request/reply.
+type natsRequester struct {
+	connection *nats.Conn
+}
+
+// Request implements routing.Requester.
+func (r natsRequester) Request(ctx context.Context, subject string, data []byte) ([]byte, error) {
+	// While disconnected, the client would buffer the message and deliver it at an arbitrary later time.
+	if !r.connection.IsConnected() {
+		return nil, nats.ErrDisconnected
 	}
+	message, err := r.connection.RequestWithContext(ctx, subject, data)
+	if errors.Is(err, nats.ErrNoResponders) {
+		return nil, fmt.Errorf("request %s: %w", subject, routing.ErrNoResponders)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("request %s: %w", subject, err)
+	}
+	return message.Data, nil
 }
 
 func valueOr(value, fallback string) string {

@@ -246,6 +246,7 @@ type AppChannelDeployment struct {
 	ID                         string             `json:"id"`
 	Environment                string             `json:"environment"`
 	WorkerID                   *string            `json:"worker_id"`
+	CpuMillis                  *int32             `json:"cpu_millis"`
 }
 
 type AppChannelVersion struct {

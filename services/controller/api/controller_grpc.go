@@ -224,11 +224,16 @@ func environmentToProto(environment string) pb.Environment {
 func grpcError(channelID string, err error) error {
 	var compileErr *compiler.Error
 	var preparationErr *deployments.PreparationError
+	var limitErr *deployments.LimitError
 	switch {
 	case errors.Is(err, deployments.ErrNotFound):
 		return status.Errorf(codes.NotFound, "channel %s not found", channelID)
 	case errors.Is(err, deployments.ErrSandboxNotRunning), errors.Is(err, deployments.ErrNoTimer):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.As(err, &limitErr):
+		return status.Error(codes.ResourceExhausted, limitErr.Error())
+	case errors.Is(err, deployments.ErrNoAnswer):
+		return status.Error(codes.DeadlineExceeded, err.Error())
 	case errors.As(err, &compileErr):
 		return status.Error(codes.InvalidArgument, compileErr.Error())
 	case errors.As(err, &preparationErr):
@@ -248,6 +253,7 @@ func toProto(state deployments.State) *pb.Deployment {
 		DesiredState:            state.DesiredState,
 		MemoryMiB:               int32(state.MemoryMiB),
 		MemoryReservationMiB:    int32(state.MemoryReservationMiB),
+		CpuMillis:               int32(state.CPUMillis),
 		MaxConcurrentExecutions: int32(state.MaxConcurrentExecutions),
 		MaxQueuedExecutions:     int32(state.MaxQueuedExecutions),
 		PreparationStatus:       state.PreparationStatus,

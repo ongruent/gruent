@@ -61,11 +61,20 @@ type Reply struct {
 	// Overflow means that the channel had no execution slot or queue space, so the invocation was not
 	// admitted. The source applies the binding's Overflow handling.
 	Overflow bool `json:"overflow,omitempty"`
+	// RetryAfterMs is set on an overflow caused by the plan's trigger rate limit instead of its capacity. It
+	// is how long the source has to wait until another trigger is allowed.
+	RetryAfterMs int64 `json:"retryAfterMs,omitempty"`
 	// Status, Headers and Body are the HTTP response of a sync invocation, e.g. set by an HTTP response
 	// step. A zero status means 200.
 	Status  int         `json:"status,omitempty"`
 	Headers http.Header `json:"headers,omitempty"`
 	Body    []byte      `json:"body,omitempty"`
+}
+
+// RetryAfterSeconds returns RetryAfterMs in whole seconds, rounded up, or 0 if the trigger rate limit was not
+// reached.
+func (r Reply) RetryAfterSeconds() int64 {
+	return (r.RetryAfterMs + 999) / 1000
 }
 
 // NewInvocationID returns a random invocation ID.

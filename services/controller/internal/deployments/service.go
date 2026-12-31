@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/ongruent/gruent/libs/engine/routing"
 	"github.com/ongruent/gruent/libs/engine/signing"
 	"github.com/ongruent/gruent/services/controller/internal/artifacts"
 	"github.com/ongruent/gruent/services/controller/internal/compiler"
@@ -127,9 +128,11 @@ type Service struct {
 	// Runtimes deploys the desired version to a runtime worker. Without it, publishing only prepares
 	// artifacts.
 	Runtimes Runtimes
-	// PublishInvocation sends an invocation to a NATS subject. Without it, timers can't be triggered
-	// manually.
-	PublishInvocation func(ctx context.Context, subject string, data []byte) error
+	// Requester sends invocations to runtime workers and returns their replies. Without it, timers can't be
+	// triggered manually.
+	Requester routing.Requester
+	// SandboxLimits are the operator's limits for sandboxes. They never affect production.
+	SandboxLimits plan.SandboxLimits
 }
 
 // Publish compiles the channel, signs and uploads its artifacts, records the plan as the desired
@@ -163,6 +166,7 @@ func (s *Service) Publish(ctx context.Context, channelID, environment string) (S
 
 	// A sandbox's path and subject are derived from its deployment ID, so it needs one before it is compiled.
 	input.Environment = environment
+	input.SandboxLimits = s.SandboxLimits
 	if environment == EnvironmentSandbox {
 		reserved, err := s.Store.Reserve(ctx, input.ChannelID, environment, input.SpaceID)
 		if err != nil {
@@ -236,6 +240,7 @@ func (s *Service) deploy(ctx context.Context, state State) (State, error) {
 		PlanVersion:  state.Plan.Version,
 		PlanKey:      state.Plan.StorageKey,
 		MemoryMiB:    state.MemoryMiB,
+		CPUMillis:    state.CPUMillis,
 	})
 	if err != nil {
 		return state, &DeployError{Err: err}

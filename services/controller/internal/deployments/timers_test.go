@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/ongruent/gruent/libs/engine/routing"
 	"github.com/ongruent/gruent/libs/engine/signing"
+	"github.com/ongruent/gruent/services/controller/internal/plan"
+	"github.com/ongruent/gruent/services/controller/internal/runtimes"
 )
 
 func TestEnvironmentsAreRoutedSeparately(t *testing.T) {
@@ -52,17 +55,84 @@ func TestEnvironmentsAreRoutedSeparately(t *testing.T) {
 	}
 }
 
+type requesterFunc func(ctx context.Context, subject string, data []byte) ([]byte, error)
+
+func (f requesterFunc) Request(ctx context.Context, subject string, data []byte) ([]byte, error) {
+	return f(ctx, subject, data)
+}
+
+func TestTriggerTimerReportsWhyItWasRefused(t *testing.T) {
+	ctx := context.Background()
+	service, _, _, _ := newService(timerChannel(256))
+	concurrent, queued := 2, 0
+	service.SandboxLimits = plan.SandboxLimits{MaxConcurrentExecutions: &concurrent, MaxQueuedExecutions: &queued}
+	sandbox, err := service.Publish(ctx, "c1", EnvironmentSandbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := observe(t, service, sandbox.ID, sandbox.DesiredVersion(), ObservedApplied); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := map[string]struct {
+		reply routing.Reply
+		err   error
+		want  string
+	}{
+		"rate limit":  {reply: routing.Reply{Overflow: true, RetryAfterMs: 1500}, want: "the channel's sandbox reached its trigger rate limit, retry in 2 seconds"},
+		"capacity":    {reply: routing.Reply{Overflow: true}, want: "the channel's sandbox is at capacity (at most 2 running and 0 queued executions), retry when one finishes"},
+		"not running": {err: fmt.Errorf("nats: %w", routing.ErrNoResponders), want: ErrSandboxNotRunning.Error()},
+		"no answer":   {err: fmt.Errorf("nats: %w", context.DeadlineExceeded), want: ErrNoAnswer.Error()},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			service.Requester = requesterFunc(func(context.Context, string, []byte) ([]byte, error) {
+				data, _ := json.Marshal(tc.reply)
+				return data, tc.err
+			})
+			_, err := service.TriggerTimer(ctx, "c1")
+			if err == nil || err.Error() != tc.want {
+				t.Fatalf("got %v, want %s", err, tc.want)
+			}
+			var limitErr *LimitError
+			if errors.As(err, &limitErr) != tc.reply.Overflow {
+				t.Fatalf("unexpected error type %T", err)
+			}
+		})
+	}
+}
+
+func TestSandboxLimitsReachTheSandboxWorkerOnly(t *testing.T) {
+	ctx := context.Background()
+	service, _, _, _ := newService(timerChannel(256))
+	fake := &fakeRuntimes{workers: map[string]runtimes.Worker{}}
+	service.Runtimes = fake
+	memory, cpu := 128, 500
+	service.SandboxLimits = plan.SandboxLimits{MemoryMiB: &memory, CPUMillis: &cpu}
+	for _, environment := range []string{EnvironmentProduction, EnvironmentSandbox} {
+		if _, err := service.Publish(ctx, "c1", environment); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if worker := fake.workers[sandboxWorker]; worker.MemoryMiB != 128 || worker.CPUMillis != 500 {
+		t.Fatalf("the sandbox worker is not limited: %+v", worker)
+	}
+	if worker := fake.workers[productionWorker]; worker.MemoryMiB != 256 || worker.CPUMillis != 0 {
+		t.Fatalf("the production worker is limited: %+v", worker)
+	}
+}
+
 func TestTriggerTimerPublishesToTheRunningSandbox(t *testing.T) {
 	ctx := context.Background()
 	service, _, _, source := newService(timerChannel(256))
 	var subject string
 	var invocation routing.Invocation
 	published := 0
-	service.PublishInvocation = func(_ context.Context, to string, data []byte) error {
+	service.Requester = requesterFunc(func(_ context.Context, to string, data []byte) ([]byte, error) {
 		published++
 		subject = to
-		return json.Unmarshal(data, &invocation)
-	}
+		return []byte("{}"), json.Unmarshal(data, &invocation)
+	})
 	notRunning := func(step string) {
 		t.Helper()
 		if _, err := service.TriggerTimer(ctx, "c1"); !errors.Is(err, ErrSandboxNotRunning) || published != 0 {
@@ -96,7 +166,7 @@ func TestTriggerTimerPublishesToTheRunningSandbox(t *testing.T) {
 		t.Fatalf("published %d invocation(s) to %s", published, subject)
 	}
 	if invocation.ID != id || invocation.DeploymentID != sandbox.ID || invocation.PlanVersion != sandbox.DesiredVersion() ||
-		invocation.Trigger != routing.TriggerTimer || invocation.StepID != "n1" {
+		invocation.Trigger != routing.TriggerTimer || invocation.StepID != "n1" || invocation.Reply == nil || invocation.Reply.Mode != routing.ResponseModeAsync {
 		t.Fatalf("unexpected invocation %+v", invocation)
 	}
 
