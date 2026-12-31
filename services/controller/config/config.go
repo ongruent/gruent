@@ -70,7 +70,14 @@ type EnvConfig struct {
 	RuntimeVaultUsername string `env:"RUNTIME_VAULT_USERNAME"`
 	RuntimeVaultPassword string `env:"RUNTIME_VAULT_PASSWORD"`
 
-	// NATS, for runtime observations
+	// Limits of sandbox deployments (see plan.SandboxLimits). An unset limit is off.
+	SandboxMaxMemoryMiB            *int `env:"SANDBOX_MAX_MEMORY_MIB"`
+	SandboxMaxCPUMillis            *int `env:"SANDBOX_MAX_CPU_MILLIS"`
+	SandboxMaxConcurrentExecutions *int `env:"SANDBOX_MAX_CONCURRENT_EXECUTIONS"`
+	SandboxMaxQueuedExecutions     *int `env:"SANDBOX_MAX_QUEUED_EXECUTIONS"`
+	SandboxMaxTriggersPerMinute    *int `env:"SANDBOX_MAX_TRIGGERS_PER_MINUTE"`
+
+	// NATS, for runtime observations and manual timer triggers
 	NatsURL string `env:"NATS_URL"`
 
 	// Redis

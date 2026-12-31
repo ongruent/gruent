@@ -340,6 +340,17 @@ func TestIngressResponses(t *testing.T) {
 	}
 }
 
+func TestIngressReportsTheTriggerRateLimit(t *testing.T) {
+	for _, mode := range []string{ResponseModeSync, ResponseModeAsync} {
+		requester := &fakeRequester{reply: &Reply{Overflow: true, RetryAfterMs: 12_001}}
+		response := serve(ingress(t, mode, requester), "POST", "/v1/trigger/http/c1", "")
+		if response.Code != http.StatusTooManyRequests || response.Header().Get("Retry-After") != "13" ||
+			!strings.Contains(response.Body.String(), "trigger rate limit, retry in 13 seconds") {
+			t.Fatalf("%s: unexpected response %d %v %s", mode, response.Code, response.Header(), response.Body)
+		}
+	}
+}
+
 // APIVersion is embedded in signed, stored artifacts and checked by deployed runtimes
 // (services/runtime Plan.API_VERSION), so it must not follow the marketing domain.
 func TestAPIVersionIsStable(t *testing.T) {

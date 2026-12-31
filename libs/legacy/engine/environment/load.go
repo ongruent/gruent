@@ -41,6 +41,13 @@ func Load(target any) error {
 
 func set(field reflect.Value, value string) error {
 	switch field.Kind() {
+	case reflect.Pointer:
+		// A pointer tells an unset variable (nil) apart from a zero value.
+		target := reflect.New(field.Type().Elem())
+		if err := set(target.Elem(), value); err != nil {
+			return err
+		}
+		field.Set(target)
 	case reflect.String:
 		field.SetString(value)
 	case reflect.Int:

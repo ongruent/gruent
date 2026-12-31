@@ -37,13 +37,13 @@ INSERT INTO app.channel_deployments (
   channel_id, environment, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version,
   dependency_bundle_storage_key, routing_version,
   routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions,
-  max_queued_executions, preparation_status, prepared_at
+  max_queued_executions, cpu_millis, preparation_status, prepared_at
 ) VALUES (
   sqlc.arg(channel_id), sqlc.arg(environment), sqlc.arg(space_id), 'published', sqlc.arg(desired_version),
   sqlc.arg(plan_storage_key), sqlc.arg(dependency_bundle_version),
   sqlc.arg(dependency_bundle_storage_key), sqlc.arg(routing_version), sqlc.arg(routing_storage_key),
   sqlc.arg(memory_mib), sqlc.arg(memory_reservation_mib), sqlc.arg(max_concurrent_executions),
-  sqlc.arg(max_queued_executions), 'ready', NOW()
+  sqlc.arg(max_queued_executions), sqlc.narg(cpu_millis), 'ready', NOW()
 )
 ON CONFLICT (channel_id, environment) DO UPDATE
 SET desired_state = 'published',
@@ -57,6 +57,7 @@ SET desired_state = 'published',
     memory_reservation_mib = EXCLUDED.memory_reservation_mib,
     max_concurrent_executions = EXCLUDED.max_concurrent_executions,
     max_queued_executions = EXCLUDED.max_queued_executions,
+    cpu_millis = EXCLUDED.cpu_millis,
     preparation_status = 'ready',
     preparation_error_stage = NULL,
     preparation_error = NULL,

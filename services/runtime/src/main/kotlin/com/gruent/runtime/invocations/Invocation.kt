@@ -76,6 +76,8 @@ data class ReplyPolicy(val mode: String, val timeoutMs: Long) {
 @Serializable
 data class Reply(
     val overflow: Boolean = false,
+    /** Set on an overflow caused by the plan's trigger rate limit: how long until another trigger is allowed. */
+    val retryAfterMs: Long? = null,
     val status: Int = 0,
     val headers: Map<String, List<String>>? = null,
     @Serializable(with = Base64Serializer::class)

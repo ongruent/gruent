@@ -61,6 +61,7 @@ func (m *memoryStore) RecordPrepared(_ context.Context, p Prepared) (State, erro
 	state.Routing = ref(plan.ArtifactRouting)
 	state.MemoryMiB = p.Policies.Deployment.Resources.MemoryMiB
 	state.MemoryReservationMiB = p.Policies.Deployment.Resources.MemoryReservationMiB
+	state.CPUMillis = p.Policies.Deployment.Resources.CPUMillis
 	state.MaxConcurrentExecutions = p.Policies.Runtime.Concurrency.MaxConcurrentExecutions
 	state.MaxQueuedExecutions = p.Policies.Runtime.Concurrency.MaxQueuedExecutions
 	state.PreparationStatus, state.PreparationErrorStage, state.PreparationError = PreparationReady, "", ""

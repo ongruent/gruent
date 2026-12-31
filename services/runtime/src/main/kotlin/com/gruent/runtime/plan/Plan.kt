@@ -181,7 +181,12 @@ data class RuntimePolicy(
     val executionClass: String = "standard",
     val concurrency: Concurrency,
     val timeouts: Timeouts = Timeouts(),
+    /** Bounds how often triggers start executions. Null means no limit. */
+    val rateLimit: RateLimit? = null,
 )
+
+@Serializable
+data class RateLimit(val maxTriggersPerMinute: Int)
 
 @Serializable
 data class Concurrency(val maxConcurrentExecutions: Int, val maxQueuedExecutions: Int = 0)

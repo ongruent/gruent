@@ -5,6 +5,7 @@ import com.gruent.runtime.execution.ChannelGraph
 import com.gruent.runtime.execution.ExecutionRequest
 import com.gruent.runtime.execution.ExecutionResult
 import com.gruent.runtime.execution.Executor
+import com.gruent.runtime.execution.RateLimiter
 import com.gruent.runtime.invocations.InboundMessage
 import com.gruent.runtime.invocations.Invocation
 import com.gruent.runtime.invocations.InvocationJson
@@ -38,8 +39,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *    throws, and the runtime reports the failure.
  * 2. [start] subscribes to the deployment's invocation subject in the queue group `runtime.<deployment ID>`,
  *    so replicas share the work, and, in production, starts the plan's timer bindings ([TimerTrigger]).
- * 3. Each invocation is checked (channel, deployment, plan version, binding), admitted ([Admission]) or rejected as
- *    overflow, executed ([Executor]) and, if the source waits, answered with a [Reply].
+ * 3. Each invocation is checked (channel, deployment, plan version, binding), admitted ([Admission], [RateLimiter]) or
+ *    rejected as overflow, executed ([Executor]) and, if the source waits, answered with a [Reply].
  * 4. [stop] stops admitting work, lets in-flight executions finish (the `replace` publish strategy), and
  *    closes the steps.
  */
@@ -58,6 +59,7 @@ class ChannelWorker(
   private val channelId = plan.metadata.channelId
   private val graph = ChannelGraph.build(plan, registry, connections)
   private val admission = plan.policies.runtime.concurrency.let { Admission(it.maxConcurrentExecutions, it.maxQueuedExecutions) }
+  private val rateLimiter = plan.policies.runtime.rateLimit?.let { RateLimiter(it.maxTriggersPerMinute) }
   private val executor = Executor(graph, channelId, planVersion, telemetry, plan.policies.runtime.timeouts.maxInvocationMs)
 
   /** Source step and trigger type of every binding, by binding ID. */
@@ -135,6 +137,14 @@ class ChannelWorker(
     if (!accepting.get() || !admission.tryAdmit()) {
       log.info("Channel {} is at capacity; invocation {} ({}) overflows", channelId, invocation.id, invocation.trigger)
       reply(message, invocation, Reply(overflow = true))
+      return null
+    }
+    // Checked last, so triggers that are refused for another reason don't count towards the rate.
+    val retryAfter = rateLimiter?.tryAcquire()
+    if (retryAfter != null) {
+      admission.release()
+      log.info("Channel {} reached its trigger rate limit; invocation {} ({}) overflows", channelId, invocation.id, invocation.trigger)
+      reply(message, invocation, Reply(overflow = true, retryAfterMs = retryAfter.toMillis().coerceAtLeast(1)))
       return null
     }
     if (invocation.reply?.mode == ReplyPolicy.MODE_ASYNC) {

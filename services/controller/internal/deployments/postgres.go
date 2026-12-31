@@ -68,6 +68,7 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 		RoutingStorageKey:          &routing.Key,
 		MemoryMib:                  int32Ptr(resources.MemoryMiB),
 		MemoryReservationMib:       int32Ptr(resources.MemoryReservationMiB),
+		CpuMillis:                  positiveInt32Ptr(resources.CPUMillis),
 		MaxConcurrentExecutions:    int32Ptr(concurrency.MaxConcurrentExecutions),
 		MaxQueuedExecutions:        int32Ptr(concurrency.MaxQueuedExecutions),
 	})
@@ -227,6 +228,7 @@ func stateFromRow(row sqlcdb.AppChannelDeployment) State {
 		DesiredState:            row.DesiredState,
 		MemoryMiB:               intValue(row.MemoryMib),
 		MemoryReservationMiB:    intValue(row.MemoryReservationMib),
+		CPUMillis:               intValue(row.CpuMillis),
 		MaxConcurrentExecutions: intValue(row.MaxConcurrentExecutions),
 		MaxQueuedExecutions:     intValue(row.MaxQueuedExecutions),
 		PreparationStatus:       row.PreparationStatus,
@@ -315,6 +317,14 @@ func (p *PostgresChannels) Connection(ctx context.Context, spaceID, connectionID
 func int32Ptr(value int) *int32 {
 	v := int32(value)
 	return &v
+}
+
+// positiveInt32Ptr returns nil for zero.
+func positiveInt32Ptr(value int) *int32 {
+	if value == 0 {
+		return nil
+	}
+	return int32Ptr(value)
 }
 
 func intValue(value *int32) int {
