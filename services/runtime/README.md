@@ -88,7 +88,8 @@ The controller's settings for workers are `RUNTIME_NAMESPACE`, `RUNTIME_IMAGE`,
 `RUNTIME_IMAGE_PULL_POLICY`, `RUNTIME_NATS_URL`, `RUNTIME_OTEL_COLLECTOR_ENDPOINT`,
 `RUNTIME_ARTIFACT_STORAGE_ENDPOINT`, `RUNTIME_VAULT_ADDRESS`, `RUNTIME_VAULT_USERNAME` and
 `RUNTIME_VAULT_PASSWORD` (passed to workers through the `runtime-vault` Secret; locally the `runtime` Vault
-user, which can only read `kv/spaces/*`) and `NATS_URL` (observations); see
+user, which can only read `kv/spaces/*`; sandboxes can get a `VAULT_TOKEN` for their own space instead, see
+`services/controller/README.md`) and `NATS_URL` (observations); see
 `deploy/platform/local/.env.controller.example`. `pnpm nx start platform` builds the `gruent-runtime:local`
 image and loads it into the kind cluster; `pnpm nx run runtime:image` rebuilds it after runtime changes.
 

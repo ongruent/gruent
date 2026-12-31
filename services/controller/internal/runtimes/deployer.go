@@ -9,7 +9,7 @@
 //
 // Credentials for artifact storage are kept in one Secret (runtime-artifact-storage) that the controller
 // applies to the runtime namespace, and Vault credentials, with which workers resolve the secrets of their
-// plan's connections, in another (runtime-vault).
+// plan's connections, in another (runtime-vault). Sandbox workers can be restricted further (see Sandbox).
 package runtimes
 
 import (
@@ -69,6 +69,7 @@ type Config struct {
 	ImagePullPolicy string
 	Storage         Storage
 	Vault           Vault
+	Sandbox         Sandbox
 	// SigningKeyring lists the trusted artifact signing keys: "<key ID>=<base64 public key>,…".
 	SigningKeyring string
 	NATSURL        string
@@ -113,7 +114,10 @@ func (d *Deployer) Deploy(ctx context.Context, worker Worker) error {
 	if err := d.Kube.Apply(ctx, fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", namespace, StorageSecretName), d.storageSecret()); err != nil {
 		return fmt.Errorf("apply artifact storage secret: %w", err)
 	}
-	if d.Config.Vault.Address != "" {
+	if err := d.restrictSandbox(ctx, worker); err != nil {
+		return err
+	}
+	if d.Config.Vault.Address != "" && !d.usesSpaceToken(worker) {
 		if err := d.Kube.Apply(ctx, fmt.Sprintf("/api/v1/namespaces/%s/secrets/%s", namespace, VaultSecretName), d.vaultSecret()); err != nil {
 			return fmt.Errorf("apply vault secret: %w", err)
 		}
@@ -130,7 +134,7 @@ func (d *Deployer) Remove(ctx context.Context, name string) error {
 	if err := d.Kube.Delete(ctx, path); err != nil {
 		return fmt.Errorf("delete runtime worker: %w", err)
 	}
-	return nil
+	return d.removeVaultToken(ctx, name)
 }
 
 type object = map[string]any
@@ -202,7 +206,12 @@ func (d *Deployer) deployment(worker Worker) object {
 		value(workers.EnvOtelEndpoint, d.Config.OtelEndpoint),
 		value(workers.EnvEnvironment, d.Config.Environment),
 	}
-	if d.Config.Vault.Address != "" {
+	if d.usesSpaceToken(worker) {
+		env = append(env,
+			value(workers.EnvVaultAddress, d.Config.Vault.Address),
+			object{"name": workers.EnvVaultToken, "valueFrom": object{"secretKeyRef": object{"name": VaultTokenSecretName(worker.Name), "key": workers.EnvVaultToken}}},
+		)
+	} else if d.Config.Vault.Address != "" {
 		env = append(env,
 			value(workers.EnvVaultAddress, d.Config.Vault.Address),
 			fromVaultSecret(workers.EnvVaultUsername),
