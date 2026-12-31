@@ -49,11 +49,11 @@ func TestPublishedChannelsAreRoutedBySourceServices(t *testing.T) {
 		t.Fatal(err)
 	}
 	changes, err := reconciler.Reconcile(context.Background())
-	if err != nil || !slices.Equal(changes.Applied, []string{"c1"}) || len(changes.Failed) > 0 {
+	if err != nil || !slices.Equal(changes.Applied, []string{routing.EntryKey("c1")}) || len(changes.Failed) > 0 {
 		t.Fatalf("unexpected reconciliation %+v, %v", changes, err)
 	}
-	if reconciler.Table.Version("c1") != state.Routing.Version {
-		t.Fatalf("routed version %s, want %s", reconciler.Table.Version("c1"), state.Routing.Version)
+	if reconciler.Table.Version(routing.EntryKey("c1")) != state.Routing.Version {
+		t.Fatalf("routed version %s, want %s", reconciler.Table.Version(routing.EntryKey("c1")), state.Routing.Version)
 	}
 	timers := reconciler.Table.Timers()
 	if len(timers) != 1 || timers[0].PlanVersion != state.Plan.Version || timers[0].Binding.Subject != routing.InvocationSubject("c1") {
@@ -70,7 +70,7 @@ func TestPublishedChannelsAreRoutedBySourceServices(t *testing.T) {
 		t.Fatal("unpublishing deleted the routing artifact")
 	}
 	changes, err = reconciler.Reconcile(context.Background())
-	if err != nil || !slices.Equal(changes.Removed, []string{"c1"}) || len(reconciler.Table.Timers()) != 0 {
+	if err != nil || !slices.Equal(changes.Removed, []string{routing.EntryKey("c1")}) || len(reconciler.Table.Timers()) != 0 {
 		t.Fatalf("unexpected reconciliation %+v, %v", changes, err)
 	}
 }

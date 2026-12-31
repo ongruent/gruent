@@ -20,6 +20,13 @@ type PostgresStore struct {
 	Pool *pgxpool.Pool
 }
 
+// Reserve implements Store.
+func (s *PostgresStore) Reserve(ctx context.Context, channelID, environment, spaceID string) (State, error) {
+	queries := sqlcdb.New(s.Pool)
+	row, err := queries.ReserveChannelDeployment(ctx, channelID, environment, spaceID)
+	return stateOrNotFound(ctx, queries, row, err)
+}
+
 // RecordPrepared implements Store.
 func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (State, error) {
 	tx, err := s.Pool.Begin(ctx)

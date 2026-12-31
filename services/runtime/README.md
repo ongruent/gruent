@@ -18,15 +18,19 @@ Kotlin coroutines and channels.
    `gruent.v1.runtime.observations.<deployment ID>`. The controller records the observation, so the channel's
    status becomes `PUBLISHED`.
 4. The worker schedules the plan's timer binding. Every tick publishes a timer `Invocation` to
-   `gruent.v1.invocations.<channel ID>`, which the worker consumes (queue group `runtime.<channel ID>`),
+   `gruent.v1.invocations.<channel ID>`, which the worker consumes (queue group `runtime.<deployment ID>`),
    admits, and executes: the timer step emits a signal and the log step records it.
 5. Execution traces and logs go to the shared OTel collector and ClickHouse tables, and the hub lists them
    through `GET /v1/channels/…/executions`.
 
+A sandbox worker doesn't schedule timers. The controller's `TriggerTimer` publishes a tick to its subject,
+`gruent.v1.invocations.sandbox.<deployment ID>`.
+
 ## End-to-end path (HTTP → existence → HTTP response)
 
 The API hosts the HTTP source ingress (`services/http-api/services/ingress`, which serves
-`routing.Ingress`) at `/v1/trigger/http/<channel ID>`:
+`routing.Ingress`) at `/v1/trigger/http/<channel ID>`, and at `/v1/trigger/http/sandbox/<deployment ID>` for
+sandboxes:
 
 1. Publishing a channel whose source is `http-source@1` writes its signed route entry and routing artifact
    to artifact storage, and deploys its worker as above.
@@ -70,6 +74,7 @@ docker exec gruent-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf
 | Variable | Meaning |
 | --- | --- |
 | `GRUENT_DEPLOYMENT_ID` | The deployment that the worker reports for (set by the controller). |
+| `GRUENT_DEPLOYMENT_ENVIRONMENT` | `production` or `sandbox`. Sandboxes don't schedule timers (set by the controller). |
 | `GRUENT_CHANNEL_ID`, `GRUENT_PLAN_KEY`, `GRUENT_PLAN_VERSION` | The plan to serve (set by the controller). |
 | `ARTIFACT_SIGNING_KEYRING` | Trusted signing keys, `<key ID>=<base64 public key>,…`. |
 | `ARTIFACT_STORAGE_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_USE_SSL` | S3-compatible artifact storage. |
@@ -124,7 +129,7 @@ runtime could tell when an execution finished. The Kotlin contract replaces it w
 downstream edge and fan-in by counting upstream completions, `withTimeout(maxInvocationMs)`, and failure of
 any step cancelling the execution. `Admission` enforces `maxConcurrentExecutions` and
 `maxQueuedExecutions`; work beyond both is overflow (timers skip the tick, HTTP answers 429 through the
-reply). Invocations for another plan version, channel or binding are rejected.
+reply). Invocations for another plan version, channel, deployment or binding are rejected.
 
 **Payload types.** The source step deserializes the trigger's JSON once, and steps pass the `JsonElement`
 along. It is immutable, so branches share it and a step that changes the data emits a new value. Before a step
@@ -149,11 +154,12 @@ reports `stopped`; the controller ignores `stopped` reports for versions that ar
 **Observability shares the platform pipeline.** Workers export traces and logs over OTLP to the same
 collector and ClickHouse tables (`otel_traces`, `otel_logs`) as every other service, instead of a separate
 collector and `channel_obsv` database. Resource attributes `gruent.workload=channel`, `gruent.org.id`,
-`gruent.space.id` and `gruent.channel.id` identify channel telemetry; each execution is a root span
+`gruent.space.id` and `gruent.channel.id` identify channel telemetry, and `gruent.deployment.id` and
+`gruent.deployment.environment` (`production` or `sandbox`) the deployment; each execution is a root span
 `channel.execution` (its trace ID is the execution ID) with `gruent.execution.status`, and each step a child
 span `channel.step` with `gruent.step.id`, `gruent.step.name` and `gruent.step.type`. Log entries carry the
 same attributes. The API lists executions from the root spans and reads an execution's logs by trace ID,
-both filtered by these attributes and the space. The list's status filter takes a log level (the hub's
+both filtered by these attributes and the space. The list can be filtered by `environment`. The list's status filter takes a log level (the hub's
 `info`/`error` tags: executions with a log entry at that level) or an execution status.
 
 **Log step** (port of the legacy log node): logs at the configured level with the configured message (or

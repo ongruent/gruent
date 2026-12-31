@@ -30,8 +30,12 @@ type ControllerServiceClient interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(ctx context.Context, in *UnpublishRequest, opts ...grpc.CallOption) (*UnpublishResponse, error)
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
+	// TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
+	// schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
+	// The tick is skipped if the sandbox is at capacity, like a scheduled one.
+	TriggerTimer(ctx context.Context, in *TriggerTimerRequest, opts ...grpc.CallOption) (*TriggerTimerResponse, error)
 	// DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
-	// stop a channel that is kept, use Unpublish. It removes the channel's workers, route and deployment
+	// stop a channel that is kept, use Unpublish. It removes the channel's workers, routes and deployment
 	// records in every environment, but keeps stored plans and other artifacts. It succeeds if the
 	// channel has no deployments, and can be retried.
 	DeleteDeployments(ctx context.Context, in *DeleteDeploymentsRequest, opts ...grpc.CallOption) (*DeleteDeploymentsResponse, error)
@@ -80,6 +84,15 @@ func (c *controllerServiceClient) Status(ctx context.Context, in *StatusRequest,
 	return out, nil
 }
 
+func (c *controllerServiceClient) TriggerTimer(ctx context.Context, in *TriggerTimerRequest, opts ...grpc.CallOption) (*TriggerTimerResponse, error) {
+	out := new(TriggerTimerResponse)
+	err := c.cc.Invoke(ctx, "/controller.ControllerService/TriggerTimer", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controllerServiceClient) DeleteDeployments(ctx context.Context, in *DeleteDeploymentsRequest, opts ...grpc.CallOption) (*DeleteDeploymentsResponse, error) {
 	out := new(DeleteDeploymentsResponse)
 	err := c.cc.Invoke(ctx, "/controller.ControllerService/DeleteDeployments", in, out, opts...)
@@ -119,8 +132,12 @@ type ControllerServiceServer interface {
 	// Unpublish sets the desired state of the channel to unpublished.
 	Unpublish(context.Context, *UnpublishRequest) (*UnpublishResponse, error)
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
+	// TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
+	// schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
+	// The tick is skipped if the sandbox is at capacity, like a scheduled one.
+	TriggerTimer(context.Context, *TriggerTimerRequest) (*TriggerTimerResponse, error)
 	// DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
-	// stop a channel that is kept, use Unpublish. It removes the channel's workers, route and deployment
+	// stop a channel that is kept, use Unpublish. It removes the channel's workers, routes and deployment
 	// records in every environment, but keeps stored plans and other artifacts. It succeeds if the
 	// channel has no deployments, and can be retried.
 	DeleteDeployments(context.Context, *DeleteDeploymentsRequest) (*DeleteDeploymentsResponse, error)
@@ -147,6 +164,9 @@ func (UnimplementedControllerServiceServer) Unpublish(context.Context, *Unpublis
 }
 func (UnimplementedControllerServiceServer) Status(context.Context, *StatusRequest) (*StatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Status not implemented")
+}
+func (UnimplementedControllerServiceServer) TriggerTimer(context.Context, *TriggerTimerRequest) (*TriggerTimerResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method TriggerTimer not implemented")
 }
 func (UnimplementedControllerServiceServer) DeleteDeployments(context.Context, *DeleteDeploymentsRequest) (*DeleteDeploymentsResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method DeleteDeployments not implemented")
@@ -224,6 +244,24 @@ func _ControllerService_Status_Handler(srv interface{}, ctx context.Context, dec
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ControllerService_TriggerTimer_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(TriggerTimerRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServiceServer).TriggerTimer(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.ControllerService/TriggerTimer",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServiceServer).TriggerTimer(ctx, req.(*TriggerTimerRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _ControllerService_DeleteDeployments_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(DeleteDeploymentsRequest)
 	if err := dec(in); err != nil {
@@ -296,6 +334,10 @@ var ControllerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Status",
 			Handler:    _ControllerService_Status_Handler,
+		},
+		{
+			MethodName: "TriggerTimer",
+			Handler:    _ControllerService_TriggerTimer_Handler,
 		},
 		{
 			MethodName: "DeleteDeployments",

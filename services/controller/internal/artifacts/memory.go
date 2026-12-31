@@ -2,6 +2,7 @@ package artifacts
 
 import (
 	"context"
+	"fmt"
 	"sync"
 )
 
@@ -29,6 +30,20 @@ func (s *MemoryStore) Exists(_ context.Context, key string) (bool, error) {
 	}
 	_, ok := s.Objects[key]
 	return ok, nil
+}
+
+// Get implements Store.
+func (s *MemoryStore) Get(_ context.Context, key string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Err != nil {
+		return nil, s.Err
+	}
+	data, ok := s.Objects[key]
+	if !ok {
+		return nil, fmt.Errorf("object %s does not exist", key)
+	}
+	return append([]byte(nil), data...), nil
 }
 
 // Put implements Store.

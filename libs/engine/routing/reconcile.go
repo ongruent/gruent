@@ -22,13 +22,14 @@ type Reader interface {
 	Get(ctx context.Context, key string) ([]byte, error)
 }
 
-// Changes summarizes a reconciliation.
+// Changes summarizes a reconciliation. Deployments are identified by the storage key of their route entry
+// (Target.EntryKey).
 type Changes struct {
-	// Applied lists the channels whose routes were added or replaced.
+	// Applied lists the deployments whose routes were added or replaced.
 	Applied []string
-	// Removed lists the channels that are no longer routed.
+	// Removed lists the deployments that are no longer routed.
 	Removed []string
-	// Failed lists the channels whose entry or routing artifact could not be loaded or verified. Their
+	// Failed lists the deployments whose entry or routing artifact could not be loaded or verified. Their
 	// previous routes, if any, are kept until a later reconciliation succeeds.
 	Failed map[string]error
 }
@@ -40,67 +41,69 @@ type Reconciler struct {
 	Table   *Table
 }
 
-// Reconcile lists the routing table, applies entries whose routing version changed, and removes channels
-// whose entry was deleted. Only verified entries and artifacts are applied. A channel that fails
+// Reconcile lists the routing table, applies entries that changed, and removes deployments whose
+// entry was deleted. Only verified entries and artifacts are applied. A deployment that fails
 // verification keeps its previous routes (or stays unrouted), so a partially written or tampered entry
 // never changes routing. The error is only set when the table could not be listed.
 func (r *Reconciler) Reconcile(ctx context.Context) (Changes, error) {
 	changes := Changes{Failed: map[string]error{}}
-	keys, err := r.Reader.List(ctx, EntryPrefix)
-	if err != nil {
-		return changes, fmt.Errorf("list routing table: %w", err)
+	var keys []string
+	for _, prefix := range []string{EntryPrefix, SandboxEntryPrefix} {
+		listed, err := r.Reader.List(ctx, prefix)
+		if err != nil {
+			return changes, fmt.Errorf("list routing table: %w", err)
+		}
+		keys = append(keys, listed...)
 	}
 
 	listed := map[string]bool{}
 	for _, key := range keys {
-		channelID, ok := channelIDFromKey(key)
-		if !ok {
+		if !isEntryKey(key) {
 			continue // signatures and unrelated objects
 		}
-		listed[channelID] = true
+		listed[key] = true
 
-		entry, err := r.entry(ctx, key, channelID)
+		entry, err := r.entry(ctx, key)
 		if err != nil {
-			changes.Failed[channelID] = err
+			changes.Failed[key] = err
 			continue
 		}
-		if r.Table.Version(channelID) == entry.Routing.Version {
+		if r.Table.entry(key) == entry {
 			continue
 		}
 		artifact, err := r.artifact(ctx, entry)
 		if err != nil {
-			changes.Failed[channelID] = err
+			changes.Failed[key] = err
 			continue
 		}
 		r.Table.apply(entry, artifact)
-		changes.Applied = append(changes.Applied, channelID)
+		changes.Applied = append(changes.Applied, key)
 	}
 
-	for _, channelID := range r.Table.ChannelIDs() {
-		if !listed[channelID] {
-			r.Table.remove(channelID)
-			changes.Removed = append(changes.Removed, channelID)
+	for _, key := range r.Table.EntryKeys() {
+		if !listed[key] {
+			r.Table.remove(key)
+			changes.Removed = append(changes.Removed, key)
 		}
 	}
 	slices.Sort(changes.Applied)
 	return changes, nil
 }
 
-func channelIDFromKey(key string) (string, bool) {
+func isEntryKey(key string) bool {
 	name, ok := strings.CutPrefix(key, EntryPrefix)
 	if !ok {
-		return "", false
+		if name, ok = strings.CutPrefix(key, SandboxEntryPrefix); !ok {
+			return false
+		}
 	}
-	channelID, ok := strings.CutSuffix(name, ".json")
-	if !ok || channelID == "" || strings.Contains(channelID, "/") {
-		return "", false
-	}
-	return channelID, true
+	id, ok := strings.CutSuffix(name, ".json")
+	return ok && id != "" && !strings.Contains(id, "/")
 }
 
 // entry loads and verifies a route table entry. An entry is mutable, so its expected version is the
 // digest of the bytes read; the signature binds that digest to the entry kind.
-func (r *Reconciler) entry(ctx context.Context, key, channelID string) (Entry, error) {
+func (r *Reconciler) entry(ctx context.Context, key string) (Entry, error) {
 	data, err := r.verified(ctx, key, ArtifactRouteEntry, "")
 	if err != nil {
 		return Entry{}, err
@@ -112,8 +115,11 @@ func (r *Reconciler) entry(ctx context.Context, key, channelID string) (Entry, e
 	if entry.Kind != KindRouteEntry || entry.APIVersion != APIVersion {
 		return Entry{}, fmt.Errorf("unsupported route entry %s %s", entry.APIVersion, entry.Kind)
 	}
-	if entry.Metadata.ChannelID != channelID {
-		return Entry{}, fmt.Errorf("route entry at %s is for channel %s", key, entry.Metadata.ChannelID)
+	if entry.Environment != "" && entry.Environment != EnvironmentProduction && entry.Environment != EnvironmentSandbox {
+		return Entry{}, fmt.Errorf("route entry at %s has an unknown environment %q", key, entry.Environment)
+	}
+	if entry.Target().EntryKey() != key {
+		return Entry{}, fmt.Errorf("route entry at %s is for channel %s, deployment %q (%s)", key, entry.Metadata.ChannelID, entry.DeploymentID, entry.Environment)
 	}
 	if entry.Routing.Kind != ArtifactRouting || entry.Routing.Version == "" || entry.Routing.Key == "" {
 		return Entry{}, errors.New("route entry does not reference a routing artifact")
@@ -122,7 +128,7 @@ func (r *Reconciler) entry(ctx context.Context, key, channelID string) (Entry, e
 }
 
 // artifact loads a routing artifact, verifies it against the version the entry pins, and checks that it
-// belongs to the entry's channel.
+// belongs to the entry's channel and only routes to the entry's deployment.
 func (r *Reconciler) artifact(ctx context.Context, entry Entry) (Artifact, error) {
 	data, err := r.verified(ctx, entry.Routing.Key, ArtifactRouting, entry.Routing.Version)
 	if err != nil {
@@ -138,9 +144,23 @@ func (r *Reconciler) artifact(ctx context.Context, entry Entry) (Artifact, error
 	if artifact.Metadata.ChannelID != entry.Metadata.ChannelID || artifact.Metadata.SpaceID != entry.Metadata.SpaceID || artifact.Metadata.OrgID != entry.Metadata.OrgID {
 		return Artifact{}, errors.New("routing artifact belongs to a different channel")
 	}
+	target := entry.Target()
+	var subjects []string
 	for _, binding := range artifact.Bindings.HTTP {
-		if binding.Path != HTTPPath(artifact.Metadata.ChannelID) {
-			return Artifact{}, fmt.Errorf("HTTP binding %s routes a path that does not belong to the channel", binding.BindingID)
+		if binding.Path != target.HTTPPath() {
+			return Artifact{}, fmt.Errorf("HTTP binding %s routes a path that does not belong to the deployment", binding.BindingID)
+		}
+		subjects = append(subjects, binding.Subject)
+	}
+	for _, binding := range artifact.Bindings.Timer {
+		subjects = append(subjects, binding.Subject)
+	}
+	for _, binding := range artifact.Bindings.MessageQueue {
+		subjects = append(subjects, binding.Subject)
+	}
+	for _, subject := range subjects {
+		if subject != target.InvocationSubject() {
+			return Artifact{}, fmt.Errorf("a binding publishes to %s, which does not belong to the deployment", subject)
 		}
 	}
 	return artifact, nil

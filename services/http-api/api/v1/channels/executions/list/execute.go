@@ -20,6 +20,8 @@ type ChannelExecutionListItem struct {
 	EndTime       time.Time         `ch:"endTime" json:"endTime"`
 	DurationMs    int64             `ch:"durationMs" json:"durationMs"`
 	ChannelId     string            `ch:"channelId" json:"channelId"`
+	DeploymentId  string            `ch:"deploymentId" json:"deploymentId"`
+	Environment   string            `ch:"environment" json:"environment"`
 	LogAttributes map[string]string `ch:"logAttributes" json:"logAttributes"`
 	Status        string            `ch:"status" json:"status"`
 }
@@ -32,6 +34,7 @@ func execute(request *gruenthttp.Request[Input]) (*Output, error) {
 		attribute.Int("request.Input.Page", request.Input.Page),
 		attribute.Int("request.Input.ResultsPerPage", request.Input.ResultsPerPage),
 		attribute.String("request.Input.StatusFilter", request.Input.StatusFilter),
+		attribute.String("request.Input.Environment", request.Input.Environment),
 	)
 
 	dbCtx, dbSpan := otel.Tracer("clickhouse").Start(request.Context, "List channel executions")
@@ -81,6 +84,11 @@ func listExecutions(ctx context.Context, conn clickhouse.Conn, input Input) ([]C
 	}
 	args := []any{input.SpaceId, input.ChannelId}
 
+	if input.Environment != "" {
+		conditions = append(conditions, environmentSQL+" = ?")
+		args = append(args, input.Environment)
+	}
+
 	statusFilter := strings.ToLower(strings.TrimSpace(input.StatusFilter))
 	switch {
 	case statusFilter == "":
@@ -112,6 +120,8 @@ func listExecutions(ctx context.Context, conn clickhouse.Conn, input Input) ([]C
 			Timestamp + toIntervalNanosecond(Duration) AS endTime,
 			toInt64(intDiv(Duration, 1000000)) AS durationMs,
 			ResourceAttributes['gruent.channel.id'] AS channelId,
+			ResourceAttributes['gruent.deployment.id'] AS deploymentId,
+			` + environmentSQL + ` AS environment,
 			SpanAttributes AS logAttributes,
 			` + executionStatusSQL + ` AS status
 		` + filter + `
@@ -124,6 +134,10 @@ func listExecutions(ctx context.Context, conn clickhouse.Conn, input Input) ([]C
 
 	return executions, int64(count), nil
 }
+
+// environmentSQL is the environment of an execution's deployment. Executions recorded before workers reported
+// it ran in production.
+const environmentSQL = `if(ResourceAttributes['gruent.deployment.environment'] = 'sandbox', 'sandbox', 'production')`
 
 // executionStatusSQL maps the runtime's gruent.execution.status attribute to the statuses the hub shows.
 const executionStatusSQL = `CASE SpanAttributes['gruent.execution.status']

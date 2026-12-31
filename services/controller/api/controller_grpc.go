@@ -19,6 +19,7 @@ type Deployments interface {
 	Publish(ctx context.Context, channelID, environment string) (deployments.State, error)
 	Unpublish(ctx context.Context, channelID, environment string) (deployments.State, error)
 	Status(ctx context.Context, channelID, environment string) (deployments.State, error)
+	TriggerTimer(ctx context.Context, channelID string) (string, error)
 	DeleteDeployments(ctx context.Context, channelID string) error
 	InputTarget(ctx context.Context, channelID string) (*compiler.InputTarget, error)
 	CompileDraft(ctx context.Context, request deployments.DraftRequest) (*compiler.Result, error)
@@ -142,6 +143,17 @@ func (c *controllerGRPC) InputTarget(ctx context.Context, request *pb.InputTarge
 	}, nil
 }
 
+func (c *controllerGRPC) TriggerTimer(ctx context.Context, request *pb.TriggerTimerRequest) (*pb.TriggerTimerResponse, error) {
+	if request.GetChannelId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "channelId is required")
+	}
+	invocationID, err := c.deployments.TriggerTimer(ctx, request.GetChannelId())
+	if err != nil {
+		return nil, grpcError(request.GetChannelId(), err)
+	}
+	return &pb.TriggerTimerResponse{InvocationId: invocationID}, nil
+}
+
 func compileResponse(diagnostics []compiler.Diagnostic, resolved []types.Resolved, artifacts *compiler.Artifacts) (*pb.CompileResponse, error) {
 	encodedTypes, err := json.Marshal(resolved)
 	if err != nil {
@@ -215,6 +227,8 @@ func grpcError(channelID string, err error) error {
 	switch {
 	case errors.Is(err, deployments.ErrNotFound):
 		return status.Errorf(codes.NotFound, "channel %s not found", channelID)
+	case errors.Is(err, deployments.ErrSandboxNotRunning), errors.Is(err, deployments.ErrNoTimer):
+		return status.Error(codes.FailedPrecondition, err.Error())
 	case errors.As(err, &compileErr):
 		return status.Error(codes.InvalidArgument, compileErr.Error())
 	case errors.As(err, &preparationErr):

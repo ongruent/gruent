@@ -50,8 +50,11 @@ class ChannelWorkerTest {
   )
 
   /** A started worker. Its timer fires once a year, so tests deliver invocations themselves. */
-  private fun worker(json: String = timerToLogPlanJson(cron = "@yearly")) =
-    ChannelWorker(timerToLogPlan(json), PLAN_VERSION, registry, bus, telemetry).also { it.start(scope) }
+  private fun worker(
+    json: String = timerToLogPlanJson(cron = "@yearly"),
+    deployment: Deployment = PRODUCTION,
+    telemetry: RecordingTelemetry = this.telemetry,
+  ) = ChannelWorker(timerToLogPlan(json), PLAN_VERSION, deployment, registry, bus, telemetry).also { it.start(scope) }
 
   private fun invocation(planVersion: String = PLAN_VERSION, reply: ReplyPolicy? = null) = Invocation(
     id = "inv-${System.nanoTime()}",
@@ -87,6 +90,37 @@ class ChannelWorkerTest {
     val worker = worker()
     assertNull(worker.handle(message(invocation(planVersion = "sha256:old"))))
     assertTrue(telemetry.executions.isEmpty())
+  }
+
+  @Test
+  fun `invocations for another deployment are rejected`() = runBlocking {
+    val worker = worker()
+    assertNull(worker.handle(message(invocation().copy(deploymentId = SANDBOX.id))))
+    assertNotNull(worker.handle(message(invocation().copy(deploymentId = PRODUCTION.id))))
+  }
+
+  @Test
+  fun `production and sandbox run side by side without each other's triggers`() = runBlocking {
+    val sandboxSubject = "gruent.v1.invocations.sandbox.${SANDBOX.id}"
+    val everySecond = timerToLogPlanJson(cron = "@every 1s")
+    val sandboxTelemetry = RecordingTelemetry()
+    val production = worker(everySecond)
+    val sandbox = worker(everySecond.replace("gruent.v1.invocations.$CHANNEL_ID", sandboxSubject), SANDBOX, sandboxTelemetry)
+
+    // Production follows its schedule, and none of its ticks reach the sandbox.
+    withTimeout(5_000) { while (telemetry.executions.size < 2) delay(50) }
+    assertTrue(sandboxTelemetry.executions.isEmpty())
+    production.stop(Duration.ofSeconds(5))
+    val ticks = telemetry.executions.size
+
+    // A manual trigger runs the sandbox once.
+    val manual = invocation().copy(deploymentId = SANDBOX.id)
+    bus.publish(sandboxSubject, InvocationJson.encodeToString(Invocation.serializer(), manual).toByteArray())
+    withTimeout(5_000) { while (sandboxTelemetry.executions.isEmpty()) delay(50) }
+    delay(1_200)
+    assertEquals(1, sandboxTelemetry.executions.size)
+    assertEquals(ticks, telemetry.executions.size)
+    sandbox.stop(Duration.ofSeconds(5))
   }
 
   @Test

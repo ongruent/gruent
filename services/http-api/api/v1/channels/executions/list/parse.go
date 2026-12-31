@@ -18,6 +18,7 @@ func parse(ctx *fiber.Ctx) (*gruenthttp.Request[Input], error) {
 	spaceId := ctx.Query("spaceId")
 	channelId := ctx.Query("channelId")
 	statusFilter := ctx.Query("statusFilter")
+	environment := ctx.Query("environment")
 	requestSpan.SetAttributes(
 		attribute.String("query.spaceId", spaceId),
 		attribute.String("query.channelId", channelId),
@@ -45,6 +46,7 @@ func parse(ctx *fiber.Ctx) (*gruenthttp.Request[Input], error) {
 			Page:           page,
 			ResultsPerPage: resultsPerPage,
 			StatusFilter:   statusFilter,
+			Environment:    environment,
 		},
 	}
 

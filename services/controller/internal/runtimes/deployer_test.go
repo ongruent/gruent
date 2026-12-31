@@ -62,7 +62,7 @@ func TestDeployAppliesSecretAndDeployment(t *testing.T) {
 	for _, want := range []string{
 		`"type":"Recreate"`, `"memory":"384Mi"`, `"image":"gruent-runtime:local"`,
 		`{"name":"GRUENT_PLAN_KEY","value":"orgs/o/plan/1.json"}`, `{"name":"GRUENT_PLAN_VERSION","value":"sha256:1"}`,
-		`{"name":"GRUENT_DEPLOYMENT_ID","value":"d1"}`, `{"name":"GRUENT_CHANNEL_ID","value":"AbC123"}`, `"secretKeyRef":{"key":"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`,
+		`{"name":"GRUENT_DEPLOYMENT_ID","value":"d1"}`, `{"name":"GRUENT_DEPLOYMENT_ENVIRONMENT","value":"production"}`, `{"name":"GRUENT_CHANNEL_ID","value":"AbC123"}`, `"secretKeyRef":{"key":"ARTIFACT_STORAGE_SECRET_ACCESS_KEY"`,
 	} {
 		if !strings.Contains(string(encoded), want) {
 			t.Errorf("deployment does not contain %s:\n%s", want, encoded)

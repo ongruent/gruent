@@ -1,6 +1,7 @@
 // Package ingress serves HTTP source triggers of channels published to the runtime platform.
 //
-// The API hosts routing.Ingress at /v1/trigger/http/<channel ID>. A Service keeps an in-memory route table
+// The API hosts routing.Ingress at /v1/trigger/http/<channel ID> for production and at
+// /v1/trigger/http/sandbox/<deployment ID> for sandboxes. A Service keeps an in-memory route table
 // that it reconciles from the signed routing table the controller writes to artifact storage, and invokes
 // runtime workers with NATS request/reply. Requests for channels that have no route fall through to the
 // legacy trigger, so channels that aren't published to the runtime platform keep working.
@@ -136,14 +137,14 @@ func (s *Service) reconcile(ctx context.Context) {
 		log.Warn().Err(err).Msg("Could not reconcile the HTTP trigger routes")
 		return
 	}
-	for _, channelID := range changes.Applied {
-		log.Info().Str("channel_id", channelID).Str("routing_version", s.Table.Version(channelID)).Msg("Routing HTTP triggers to the runtime")
+	for _, entry := range changes.Applied {
+		log.Info().Str("route_entry", entry).Str("routing_version", s.Table.Version(entry)).Msg("Routing HTTP triggers to the runtime")
 	}
-	for _, channelID := range changes.Removed {
-		log.Info().Str("channel_id", channelID).Msg("Stopped routing HTTP triggers to the runtime")
+	for _, entry := range changes.Removed {
+		log.Info().Str("route_entry", entry).Msg("Stopped routing HTTP triggers to the runtime")
 	}
-	for channelID, err := range changes.Failed {
-		log.Warn().Err(err).Str("channel_id", channelID).Msg("Could not load the channel's routes; keeping its previous routes")
+	for entry, err := range changes.Failed {
+		log.Warn().Err(err).Str("route_entry", entry).Msg("Could not load the deployment's routes; keeping its previous routes")
 	}
 }
 
@@ -190,6 +191,12 @@ func Trigger(legacy fiber.Handler) fiber.Handler {
 		}
 		return legacy(ctx)
 	}
+}
+
+// SandboxTrigger returns the handler of the sandbox HTTP trigger route. Sandboxes only run on the runtime
+// platform, so requests without a route are not found.
+func SandboxTrigger() fiber.Handler {
+	return Trigger(func(*fiber.Ctx) error { return fiber.ErrNotFound })
 }
 
 // ParseKeyring parses `<key ID>=<base64 public key>` entries separated by commas.

@@ -185,6 +185,7 @@ func (d *Deployer) deployment(worker Worker) object {
 	}
 	env := []object{
 		value(workers.EnvDeploymentID, worker.DeploymentID),
+		value(workers.EnvDeploymentEnvironment, worker.Environment),
 		value(workers.EnvChannelID, worker.ChannelID),
 		value(workers.EnvPlanKey, worker.PlanKey),
 		value(workers.EnvPlanVersion, worker.PlanVersion),

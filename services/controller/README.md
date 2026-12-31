@@ -84,11 +84,11 @@ The library source steps compile into bindings:
 
 | Step | Binding |
 | --- | --- |
-| `http-source@1` | `method`, `responseMode` (`sync` waits up to `responseTimeout` seconds for the reply; `async` answers 202 once a runtime admits the execution), path `/v1/trigger/http/<channel ID>` |
+| `http-source@1` | `method`, `responseMode` (`sync` waits up to `responseTimeout` seconds for the reply; `async` answers 202 once a runtime admits the execution), path `/v1/trigger/http/<channel ID>` (a sandbox has [its own](#routing-table)) |
 | `timer-source@1` | `cronExpression` (5 fields, optional leading seconds field, or a descriptor), evaluated in UTC |
 | `message-queue-source@1` | `broker` (`NATS_CLIENT` or `KAFKA_CONSUMER`), a connection of that category, and the subject or topic |
 
-Every binding names the channel's invocation subject (`gruent.v1.invocations.<channel ID>`).
+Every binding names its deployment's invocation subject (see [Routing table](#routing-table)).
 
 The `log@1` action records its input at the configured `level`, with an optional `message`. Its optional `redactionModelId` selects a model whose every field is sensitive. The compiler resolves it into the plan step's `redaction` (paths such as `card.number` or `readings[].token`, replaced with `[REDACTED]`) and adds the model to the dependency bundle. The step's input type is unchanged. Warnings report sensitive fields that the input type doesn't have, and inputs without a model, which can't be checked. Redaction fails closed: input that can't be parsed as JSON is logged without its payload.
 
@@ -104,9 +104,20 @@ The `relational-db@1` action runs a SQL `statement` against a connection of its 
 
 ## Routing table
 
-Source services never read Postgres. After recording a published version, the controller writes the channel's signed route table entry (`routing.Entry`) to `routing/v1/channels/<channel ID>.json`. It points to the routing artifact; unpublishing deletes it. Source services list these entries, verify each entry and routing artifact, and reconcile an in-memory table (`routing.Reconciler`). An entry that fails verification never changes routing: the previous routes stay until a later reconciliation succeeds.
+Source services never read Postgres. After recording a published version, the controller writes the deployment's signed route table entry (`routing.Entry`). It names the deployment and points to its routing artifact; unpublishing deletes it. Source services list these entries, verify each entry and routing artifact, and reconcile an in-memory table (`routing.Reconciler`). An entry that fails verification never changes routing: the previous routes stay until a later reconciliation succeeds.
 
-`libs/engine/routing` also defines the `Invocation` message that sources publish to the binding's subject and the `Reply` that runtimes answer with, and `routing.Ingress`, the HTTP source that matches requests against the table and uses request/reply. The API hosts it at `/v1/trigger/http/<channel ID>` (`services/http-api/services/ingress`): it reconciles the table from artifact storage with read access and the controller's public signing keys (`ARTIFACT_STORAGE_*`, `ARTIFACT_SIGNING_KEYRING`), invokes runtime workers over `NATS_URL`, and sends requests for channels without a route to the legacy trigger. Runtime workers subscribe to their channel's invocation subject and, until source services run, schedule their plan's timer bindings themselves. Running source services and consuming queues are later work.
+A channel's production and its sandbox are routed separately. `routing.Target` derives their names:
+
+| | Production | Sandbox |
+| --- | --- | --- |
+| Route entry | `routing/v1/channels/<channel ID>.json` | `routing/v1/sandboxes/<deployment ID>.json` |
+| HTTP path | `/v1/trigger/http/<channel ID>` | `/v1/trigger/http/sandbox/<deployment ID>` |
+| NATS subject | `gruent.v1.invocations.<channel ID>` | `gruent.v1.invocations.sandbox.<deployment ID>` |
+| Queue group | `runtime.<deployment ID>` | `runtime.<deployment ID>` |
+
+The path and subject are part of the plan's bindings, so a sandbox plan never has the same version as a production plan. An entry whose routing artifact uses another deployment's path or subject fails verification, and workers reject invocations that name another deployment.
+
+`libs/engine/routing` also defines the `Invocation` message that sources publish to the binding's subject and the `Reply` that runtimes answer with, and `routing.Ingress`, the HTTP source that matches requests against the table and uses request/reply. The API hosts it at the paths above (`services/http-api/services/ingress`): it reconciles the table from artifact storage with read access and the controller's public signing keys (`ARTIFACT_STORAGE_*`, `ARTIFACT_SIGNING_KEYRING`), invokes runtime workers over `NATS_URL`, and sends requests for channels without a route to the legacy trigger. Runtime workers subscribe to their deployment's invocation subject and, until source services run, schedule their plan's timer bindings themselves. Sandboxes don't follow their timers' schedules: `TriggerTimer` (gRPC) publishes a timer invocation to a running sandbox instead. Running source services and consuming queues are later work.
 
 ## Deployment state
 
@@ -120,7 +131,7 @@ Workers are recorded in `app.runtime_workers`, apart from the deployments that r
 
 ## Sandboxes and promotion
 
-[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Only separate deployments exist so far. The HTTP API doesn't expose sandboxes, because **a sandbox worker still subscribes to the channel's invocation subject and runs its timers**: next to a production worker, it would take some of production's triggers. Don't start sandboxes for channels with production traffic until triggers are routed per deployment.
+[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Separate deployments and their routing exist so far, so a sandbox can run next to production without either receiving the other's triggers. The HTTP API doesn't expose starting sandboxes or triggering their timers yet; sessions, limits, and restricted secret and network access come first.
 
 ## Runtime workers
 

@@ -31,14 +31,14 @@ import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Serves one plan version of a channel:
+ * Serves one plan version of a channel's [Deployment]:
  *
  * 1. Applying the plan builds the [ChannelGraph], which creates every step with the connections it uses,
  *    hydrated beforehand. A plan that can't be applied
  *    throws, and the runtime reports the failure.
- * 2. [start] subscribes to the channel's invocation subject in the queue group `runtime.<channel ID>`, so
- *    replicas share the work, and starts the plan's timer bindings ([TimerTrigger]).
- * 3. Each invocation is checked (channel, plan version, binding), admitted ([Admission]) or rejected as
+ * 2. [start] subscribes to the deployment's invocation subject in the queue group `runtime.<deployment ID>`,
+ *    so replicas share the work, and, in production, starts the plan's timer bindings ([TimerTrigger]).
+ * 3. Each invocation is checked (channel, deployment, plan version, binding), admitted ([Admission]) or rejected as
  *    overflow, executed ([Executor]) and, if the source waits, answered with a [Reply].
  * 4. [stop] stops admitting work, lets in-flight executions finish (the `replace` publish strategy), and
  *    closes the steps.
@@ -46,6 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class ChannelWorker(
   val plan: Plan,
   val planVersion: String,
+  private val deployment: Deployment,
   registry: StepRegistry,
   private val bus: MessageBus,
   telemetry: ExecutionTelemetry,
@@ -87,10 +88,11 @@ class ChannelWorker(
   fun start(triggerScope: CoroutineScope) {
     accepting.set(true)
     for (subject in subjects) {
-      subscriptions += bus.subscribe(subject, queueGroup(channelId)) { handle(it) }
+      subscriptions += bus.subscribe(subject, queueGroup(deployment.id)) { handle(it) }
     }
-    for (binding in plan.bindings.timer) {
-      val trigger = TimerTrigger(binding, plan.metadata, planVersion, { subject, invocation ->
+    val scheduled = if (deployment.schedulesTimers) plan.bindings.timer else emptyList()
+    for (binding in scheduled) {
+      val trigger = TimerTrigger(binding, plan.metadata, planVersion, deployment.id, { subject, invocation ->
         bus.publish(subject, InvocationJson.encodeToString(Invocation.serializer(), invocation).toByteArray())
       }, clock)
       timers += trigger.start(triggerScope)
@@ -102,8 +104,8 @@ class ChannelWorker(
       log.warn("Channel {} has message queue bindings; they run once a source service publishes their invocations", channelId)
     }
     log.info(
-      "Serving channel {} at plan version {} (subjects {}, {} timer(s), {} concurrent / {} queued executions)",
-      channelId, planVersion, subjects, plan.bindings.timer.size, admission.maxConcurrent, admission.maxQueued,
+      "Serving channel {} ({} deployment {}) at plan version {} (subjects {}, {} scheduled timer(s), {} concurrent / {} queued executions)",
+      channelId, deployment.environment, deployment.id, planVersion, subjects, scheduled.size, admission.maxConcurrent, admission.maxQueued,
     )
   }
 
@@ -118,6 +120,7 @@ class ChannelWorker(
     val rejection = when {
       invocation.kind != Invocation.KIND -> "kind ${invocation.kind} is not an invocation"
       invocation.metadata.channelId != channelId -> "it is for channel ${invocation.metadata.channelId}"
+      invocation.deploymentId != null && invocation.deploymentId != deployment.id -> "it is for deployment ${invocation.deploymentId}"
       invocation.planVersion != planVersion -> "it is for plan version ${invocation.planVersion}, not $planVersion"
       bindings[invocation.bindingId]?.first != invocation.stepId -> "binding ${invocation.bindingId} does not start step ${invocation.stepId}"
       bindings[invocation.bindingId]?.second != invocation.trigger -> "binding ${invocation.bindingId} is not a ${invocation.trigger} binding"
@@ -212,6 +215,6 @@ class ChannelWorker(
   }
 
   companion object {
-    fun queueGroup(channelId: String) = "runtime.$channelId"
+    fun queueGroup(deploymentId: String) = "runtime.$deploymentId"
   }
 }

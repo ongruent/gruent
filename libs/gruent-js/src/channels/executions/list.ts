@@ -9,6 +9,9 @@ export type ChannelExecutionListItem = {
   status: string
   durationMs: number
   channelId: string
+  /** Empty for executions recorded before channels had a deployment per environment. */
+  deploymentId: string
+  environment: 'production' | 'sandbox'
   logAttributes: Record<string, string>
 }
 
@@ -19,7 +22,7 @@ const listChannelExecutions = async (
   config: ClientConfig,
   spaceId: string,
   channelId: string,
-  options?: ListRequestOptions & { statusFilter?: string },
+  options?: ListRequestOptions & { statusFilter?: string; environment?: 'production' | 'sandbox' },
 ): Promise<ApiResponse<ResponseData>> => {
   const url = new URL(config.url)
   url.pathname = `v1/channels/executions`
@@ -30,6 +33,8 @@ const listChannelExecutions = async (
   queryParams.set('page', options?.page?.toString() ?? '1')
   queryParams.set('resultsPerPage', options?.resultsPerPage?.toString() ?? '10')
   if (options?.statusFilter) queryParams.set('statusFilter', options.statusFilter)
+
+  if (options?.environment) queryParams.set('environment', options.environment)
 
   return await apiRequest(url, 'GET', null, { authorization: key, query: queryParams })
 }

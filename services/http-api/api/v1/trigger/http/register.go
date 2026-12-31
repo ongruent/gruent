@@ -27,4 +27,13 @@ func Register(app fiber.Router) {
 	trigger.Delete("/http/:channelId", handler)
 	trigger.Patch("/http/:channelId", handler)
 	trigger.Head("/http/:channelId", handler)
+
+	// HTTP trigger of a channel's sandbox.
+	sandbox := ingress.SandboxTrigger()
+	trigger.Get("/http/sandbox/:deploymentId", sandbox)
+	trigger.Post("/http/sandbox/:deploymentId", sandbox)
+	trigger.Put("/http/sandbox/:deploymentId", sandbox)
+	trigger.Delete("/http/sandbox/:deploymentId", sandbox)
+	trigger.Patch("/http/sandbox/:deploymentId", sandbox)
+	trigger.Head("/http/sandbox/:deploymentId", sandbox)
 }

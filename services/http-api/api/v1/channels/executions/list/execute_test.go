@@ -21,7 +21,8 @@ import (
 func TestListExecutions(t *testing.T) {
 	conn := testClickhouse(t)
 	ctx := context.Background()
-	base := time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC)
+	// Recent, because the tables drop old rows (TTL).
+	base := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 
 	// Channel ch1 in space sp1: three executions, oldest first.
 	insertExecution(t, conn, "sp1", "ch1", "trace-1", base, 1500*time.Millisecond, "completed", "info")
@@ -90,6 +91,27 @@ func TestListExecutions(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), count)
 		assert.Equal(t, []string{"trace-2"}, ids(items))
+	})
+
+	t.Run("filters by environment", func(t *testing.T) {
+		sandbox := channelResource("sp1", "ch3")
+		sandbox["gruent.deployment.id"], sandbox["gruent.deployment.environment"] = "d2", "sandbox"
+		insertExecution(t, conn, "sp1", "ch3", "before-environments", base, time.Millisecond, "completed", "info")
+		exec(t, conn, `INSERT INTO otel_traces (Timestamp, TraceId, SpanId, SpanName, ServiceName, ResourceAttributes, Duration)
+			VALUES (?, 'sandbox-trace', 'root', 'channel.execution', 'runtime', ?, 1)`, base.Add(time.Minute), sandbox)
+		for environment, want := range map[string][]string{
+			"":           {"sandbox-trace", "before-environments"},
+			"sandbox":    {"sandbox-trace"},
+			"production": {"before-environments"},
+		} {
+			items, count, err := listExecutions(ctx, conn, Input{SpaceId: "sp1", ChannelId: "ch3", Page: 1, ResultsPerPage: 10, Environment: environment})
+			require.NoError(t, err)
+			assert.Equal(t, int64(len(want)), count)
+			assert.Equal(t, want, ids(items))
+			for _, item := range items {
+				assert.Equal(t, item.ExecutionId == "sandbox-trace", item.Environment == "sandbox")
+			}
+		}
 	})
 
 	t.Run("only lists executions of the requested space", func(t *testing.T) {

@@ -30,6 +30,8 @@ type Reference struct {
 type Store interface {
 	// Exists reports whether an object exists.
 	Exists(ctx context.Context, key string) (bool, error)
+	// Get reads an object. A missing object is an error.
+	Get(ctx context.Context, key string) ([]byte, error)
 	// Put writes an object.
 	Put(ctx context.Context, key string, data []byte, contentType string) error
 	// Delete removes an object. Deleting a missing object is not an error.

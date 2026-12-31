@@ -397,6 +397,48 @@ func (q *Queries) RecordChannelDeploymentPrepared(ctx context.Context, arg Recor
 	return i, err
 }
 
+const reserveChannelDeployment = `-- name: ReserveChannelDeployment :one
+INSERT INTO app.channel_deployments (channel_id, environment, space_id, desired_state, preparation_status)
+VALUES ($1, $2, $3, 'unpublished', 'ready')
+ON CONFLICT (channel_id, environment) DO UPDATE SET environment = EXCLUDED.environment
+RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id
+`
+
+// The no-op update makes the statement return the deployment if it exists.
+func (q *Queries) ReserveChannelDeployment(ctx context.Context, channelID string, environment string, spaceID string) (AppChannelDeployment, error) {
+	row := q.db.QueryRow(ctx, reserveChannelDeployment, channelID, environment, spaceID)
+	var i AppChannelDeployment
+	err := row.Scan(
+		&i.ChannelID,
+		&i.SpaceID,
+		&i.DesiredState,
+		&i.DesiredVersion,
+		&i.PlanStorageKey,
+		&i.DependencyBundleVersion,
+		&i.DependencyBundleStorageKey,
+		&i.RoutingVersion,
+		&i.RoutingStorageKey,
+		&i.MemoryMib,
+		&i.MemoryReservationMib,
+		&i.MaxConcurrentExecutions,
+		&i.MaxQueuedExecutions,
+		&i.PreparationStatus,
+		&i.PreparationErrorStage,
+		&i.PreparationError,
+		&i.PreparedAt,
+		&i.ObservedStatus,
+		&i.ObservedVersion,
+		&i.ObservedMessage,
+		&i.ObservedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
+	)
+	return i, err
+}
+
 const setChannelDeploymentUnpublished = `-- name: SetChannelDeploymentUnpublished :one
 UPDATE app.channel_deployments
 SET desired_state = 'unpublished',

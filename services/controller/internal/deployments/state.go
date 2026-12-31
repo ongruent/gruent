@@ -6,12 +6,16 @@
 // acknowledges the version (HandleObservation, RecordObserved).
 package deployments
 
-import "time"
+import (
+	"time"
+
+	"github.com/ongruent/gruent/libs/engine/routing"
+)
 
 // Environments. A channel has at most one deployment in each, and they never affect each other.
 const (
-	EnvironmentProduction = "production"
-	EnvironmentSandbox    = "sandbox"
+	EnvironmentProduction = routing.EnvironmentProduction
+	EnvironmentSandbox    = routing.EnvironmentSandbox
 )
 
 // Desired states.
@@ -87,6 +91,11 @@ type State struct {
 	ObservedAt      *time.Time
 
 	UpdatedAt time.Time
+}
+
+// Target returns the deployment as the target of its triggers.
+func (s State) Target() routing.Target {
+	return routing.Target{ChannelID: s.ChannelID, DeploymentID: s.ID, Environment: s.Environment}
 }
 
 // DesiredVersion returns the desired execution plan version, or "" if none has been prepared.

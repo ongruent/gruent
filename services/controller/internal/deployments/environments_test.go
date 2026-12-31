@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/ongruent/gruent/libs/engine/routing"
@@ -163,7 +164,11 @@ func TestDeleteDeploymentsRemovesEveryEnvironment(t *testing.T) {
 	if err := service.DeleteDeployments(ctx, "c1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, routed := files.Objects[routing.EntryKey("c1")]; routed || len(fake.workers) != 0 || len(store.states) != 0 {
+	routed := false
+	for key := range files.Objects {
+		routed = routed || strings.HasPrefix(key, "routing/")
+	}
+	if routed || len(fake.workers) != 0 || len(store.states) != 0 {
 		t.Fatalf("deployments remain: routed %v, workers %v, states %v", routed, fake.workers, store.states)
 	}
 	if err := service.DeleteDeployments(ctx, "c1"); err != nil {

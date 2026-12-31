@@ -33,7 +33,7 @@ class HttpChannelTest {
   fun tearDown() = scope.cancel()
 
   // The steps the runtime discovers on its classpath, as in production.
-  private val worker = ChannelWorker(timerToLogPlan(httpExistencePlanJson()), PLAN_VERSION, StepRegistry.discover(), bus, telemetry)
+  private val worker = ChannelWorker(timerToLogPlan(httpExistencePlanJson()), PLAN_VERSION, PRODUCTION, StepRegistry.discover(), bus, telemetry)
     .also { it.start(scope) }
 
   /** An invocation as the Go ingress encodes it (`routing.HTTPInvocation`). */

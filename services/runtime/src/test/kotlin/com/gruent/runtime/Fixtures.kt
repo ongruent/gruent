@@ -27,6 +27,8 @@ import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 
 const val CHANNEL_ID = "ch1"
+val PRODUCTION = Deployment("d1", Deployment.PRODUCTION)
+val SANDBOX = Deployment("d2", Deployment.SANDBOX)
 const val PLAN_VERSION = "sha256:0000000000000000000000000000000000000000000000000000000000000001"
 
 private const val SIGNAL_PAYLOAD = """{"typeId": "sha256:signal", "type": {"kind": "signal"}}"""

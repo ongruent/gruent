@@ -65,10 +65,11 @@ func (s sourceStep) kind() string {
 
 // bindings compiles source steps into bindings. A source type is only supported once its overflow
 // handling is defined, so that admission is bounded for every source. Every binding publishes its
-// invocations to the channel's invocation subject.
+// invocations to the deployment's invocation subject.
 func (c *compilation) bindings(sources []sourceStep) plan.Bindings {
 	bindings := plan.Bindings{HTTP: []plan.HTTPBinding{}, Timer: []plan.TimerBinding{}, MessageQueue: []plan.MessageQueueBinding{}}
-	subject := routing.InvocationSubject(c.input.ChannelID)
+	target := routing.Target{ChannelID: c.input.ChannelID, DeploymentID: c.input.DeploymentID, Environment: c.input.Environment}
+	subject := target.InvocationSubject()
 
 	for _, source := range sources {
 		step := source.step
@@ -111,7 +112,7 @@ func (c *compilation) bindings(sources []sourceStep) plan.Bindings {
 				BindingID:      step.BindingRef,
 				StepID:         step.ID,
 				Method:         cfg.Method,
-				Path:           routing.HTTPPath(c.input.ChannelID),
+				Path:           target.HTTPPath(),
 				ResponseMode:   cfg.ResponseMode,
 				TimeoutMs:      timeoutMs,
 				Subject:        subject,

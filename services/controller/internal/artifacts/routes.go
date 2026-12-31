@@ -10,19 +10,21 @@ import (
 	"github.com/ongruent/gruent/services/controller/internal/plan"
 )
 
-// PutRouteEntry points a channel's entry in the routing table (routing.EntryKey) to its routing artifact,
+// PutRouteEntry points a deployment's entry in the routing table (routing.Target) to its routing artifact,
 // replacing the previous entry, and signs the entry's content. Source services pick the change up on
 // their next reconciliation. A reader that sees the entry and its signature from different writes fails
 // verification and keeps its previous routes until the next reconciliation.
-func PutRouteEntry(ctx context.Context, store Store, signer *signing.Signer, metadata plan.Metadata, routingRef plan.ArtifactRef) error {
+func PutRouteEntry(ctx context.Context, store Store, signer *signing.Signer, metadata plan.Metadata, target routing.Target, routingRef plan.ArtifactRef) error {
 	if routingRef.Kind != plan.ArtifactRouting {
 		return fmt.Errorf("route entry must reference a routing artifact, got %s", routingRef.Kind)
 	}
 	data, err := plan.Encode(routing.Entry{
-		APIVersion: routing.APIVersion,
-		Kind:       routing.KindRouteEntry,
-		Metadata:   metadata,
-		Routing:    routingRef,
+		APIVersion:   routing.APIVersion,
+		Kind:         routing.KindRouteEntry,
+		Metadata:     metadata,
+		DeploymentID: target.DeploymentID,
+		Environment:  target.Environment,
+		Routing:      routingRef,
 	})
 	if err != nil {
 		return fmt.Errorf("encode route entry: %w", err)
@@ -31,7 +33,7 @@ func PutRouteEntry(ctx context.Context, store Store, signer *signing.Signer, met
 	if err != nil {
 		return err
 	}
-	key := routing.EntryKey(metadata.ChannelID)
+	key := target.EntryKey()
 	if err := store.Put(ctx, key, data.Data, "application/json"); err != nil {
 		return fmt.Errorf("write route entry %s: %w", key, err)
 	}
@@ -41,9 +43,9 @@ func PutRouteEntry(ctx context.Context, store Store, signer *signing.Signer, met
 	return nil
 }
 
-// DeleteRouteEntry removes a channel from the routing table. Its artifacts are kept.
-func DeleteRouteEntry(ctx context.Context, store Store, channelID string) error {
-	key := routing.EntryKey(channelID)
+// DeleteRouteEntry removes a deployment from the routing table. Its artifacts are kept.
+func DeleteRouteEntry(ctx context.Context, store Store, target routing.Target) error {
+	key := target.EntryKey()
 	if err := store.Delete(ctx, key); err != nil {
 		return fmt.Errorf("delete route entry %s: %w", key, err)
 	}

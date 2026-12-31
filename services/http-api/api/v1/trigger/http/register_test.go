@@ -27,5 +27,8 @@ func TestRegister(t *testing.T) {
 		apitest.AssertRouteExists(t, routes, "DELETE", "/trigger/http/:channelId")
 		apitest.AssertRouteExists(t, routes, "PATCH", "/trigger/http/:channelId")
 		apitest.AssertRouteExists(t, routes, "HEAD", "/trigger/http/:channelId")
+		for _, method := range []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"} {
+			apitest.AssertRouteExists(t, routes, method, "/trigger/http/sandbox/:deploymentId")
+		}
 	})
 }
