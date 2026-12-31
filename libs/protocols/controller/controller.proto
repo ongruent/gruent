@@ -13,8 +13,12 @@ service ControllerService {
   // Unpublish sets the desired state of the channel to unpublished.
   rpc Unpublish (UnpublishRequest) returns (UnpublishResponse) {}
   rpc Status (StatusRequest) returns (StatusResponse) {}
+  // TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
+  // schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
+  // The tick is skipped if the sandbox is at capacity, like a scheduled one.
+  rpc TriggerTimer (TriggerTimerRequest) returns (TriggerTimerResponse) {}
   // DeleteDeployments is only for deleting a channel: call it right before the channel is deleted. To
-  // stop a channel that is kept, use Unpublish. It removes the channel's workers, route and deployment
+  // stop a channel that is kept, use Unpublish. It removes the channel's workers, routes and deployment
   // records in every environment, but keeps stored plans and other artifacts. It succeeds if the
   // channel has no deployments, and can be retried.
   rpc DeleteDeployments (DeleteDeploymentsRequest) returns (DeleteDeploymentsResponse) {}
@@ -89,6 +93,15 @@ message UnpublishRequest {
 
 message UnpublishResponse {
   Deployment deployment = 1;
+}
+
+message TriggerTimerRequest {
+  string channelId = 1;
+}
+
+message TriggerTimerResponse {
+  // Identifies the execution's telemetry (gruent.invocation.id).
+  string invocationId = 1;
 }
 
 message DeleteDeploymentsRequest {

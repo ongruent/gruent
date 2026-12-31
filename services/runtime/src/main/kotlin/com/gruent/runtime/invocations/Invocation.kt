@@ -13,7 +13,8 @@ import java.util.Base64
 
 /**
  * The message that starts one execution of a channel (`routing.Invocation` in libs/engine/routing). Sources
- * publish it to the binding's subject, `gruent.v1.invocations.<channel ID>`.
+ * publish it to the binding's subject: `gruent.v1.invocations.<channel ID>` for production and
+ * `gruent.v1.invocations.sandbox.<deployment ID>` for a sandbox.
  */
 @Serializable
 data class Invocation(
@@ -21,6 +22,8 @@ data class Invocation(
     val kind: String = KIND,
     val id: String,
     val metadata: InvocationMetadata,
+    /** The deployment the invocation is for, or null if its route entry doesn't name one. */
+    val deploymentId: String? = null,
     val planVersion: String,
     val bindingId: String,
     val stepId: String,

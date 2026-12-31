@@ -51,6 +51,11 @@ type Input struct {
 	SpaceID     string
 	ChannelID   string
 	ChannelName string
+	// DeploymentID and Environment select the deployment that the bindings route to (see routing.Target).
+	// Without an environment, the channel is compiled for production, whose artifacts don't depend on the
+	// deployment ID. A sandbox needs its deployment ID.
+	DeploymentID string
+	Environment  string
 	// Config is the channel configuration as stored in app.channels.config.
 	Config []byte
 }

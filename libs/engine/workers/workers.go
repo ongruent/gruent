@@ -13,14 +13,17 @@ import (
 
 // Environment variables of a runtime worker. They mirror com.gruent.runtime.RuntimeConfig.
 const (
-	EnvDeploymentID   = "GRUENT_DEPLOYMENT_ID"
-	EnvChannelID      = "GRUENT_CHANNEL_ID"
-	EnvPlanKey        = "GRUENT_PLAN_KEY"
-	EnvPlanVersion    = "GRUENT_PLAN_VERSION"
-	EnvSigningKeyring = "ARTIFACT_SIGNING_KEYRING"
-	EnvNATSURL        = "NATS_URL"
-	EnvOtelEndpoint   = "OTEL_COLLECTOR_ENDPOINT"
-	EnvEnvironment    = "ENVIRONMENT"
+	EnvDeploymentID = "GRUENT_DEPLOYMENT_ID"
+	// EnvDeploymentEnvironment is the deployment's environment (production or sandbox), as opposed to
+	// EnvEnvironment, which is the platform's.
+	EnvDeploymentEnvironment = "GRUENT_DEPLOYMENT_ENVIRONMENT"
+	EnvChannelID             = "GRUENT_CHANNEL_ID"
+	EnvPlanKey               = "GRUENT_PLAN_KEY"
+	EnvPlanVersion           = "GRUENT_PLAN_VERSION"
+	EnvSigningKeyring        = "ARTIFACT_SIGNING_KEYRING"
+	EnvNATSURL               = "NATS_URL"
+	EnvOtelEndpoint          = "OTEL_COLLECTOR_ENDPOINT"
+	EnvEnvironment           = "ENVIRONMENT"
 
 	EnvStorageEndpoint        = "ARTIFACT_STORAGE_ENDPOINT"
 	EnvStorageBucket          = "ARTIFACT_STORAGE_BUCKET"

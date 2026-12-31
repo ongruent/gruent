@@ -1,6 +1,7 @@
 package routing
 
 import (
+	"cmp"
 	"errors"
 	"slices"
 	"strings"
@@ -14,12 +15,14 @@ var (
 	ErrMethodNotAllowed = errors.New("method not allowed")
 )
 
-// Route is a binding of a published channel, with the context needed to invoke the channel.
+// Route is a binding of a deployment, with the context needed to invoke it.
 type Route[B any] struct {
-	Metadata    Metadata
-	PlanVersion string
-	Concurrency Concurrency
-	Binding     B
+	Metadata     Metadata
+	DeploymentID string
+	Environment  string
+	PlanVersion  string
+	Concurrency  Concurrency
+	Binding      B
 }
 
 // HTTPRoute, TimerRoute and SubscriptionRoute are the routes of each source type.
@@ -32,77 +35,84 @@ type (
 // Table is a source service's in-memory routing table. It is safe for concurrent use: triggers read it
 // while a Reconciler updates it.
 type Table struct {
-	mu       sync.RWMutex
-	channels map[string]tableChannel
+	mu sync.RWMutex
+	// deployments maps the storage key of a route entry to the routed deployment.
+	deployments map[string]tableDeployment
 	// http maps a path to its routes by method.
 	http map[string]map[string]HTTPRoute
 }
 
-type tableChannel struct {
+type tableDeployment struct {
 	entry    Entry
 	artifact Artifact
 }
 
 // NewTable returns an empty routing table.
 func NewTable() *Table {
-	return &Table{channels: map[string]tableChannel{}, http: map[string]map[string]HTTPRoute{}}
+	return &Table{deployments: map[string]tableDeployment{}, http: map[string]map[string]HTTPRoute{}}
 }
 
-// Version returns the routing artifact version applied for a channel, or "" if the channel is not routed.
-func (t *Table) Version(channelID string) string {
-	t.mu.RLock()
-	defer t.mu.RUnlock()
-	return t.channels[channelID].entry.Routing.Version
+// Version returns the routing artifact version applied for the entry at a storage key (Target.EntryKey), or
+// "" if the deployment is not routed.
+func (t *Table) Version(entryKey string) string {
+	return t.entry(entryKey).Routing.Version
 }
 
-// ChannelIDs returns the IDs of the routed channels, sorted.
-func (t *Table) ChannelIDs() []string {
+func (t *Table) entry(key string) Entry {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
-	ids := make([]string, 0, len(t.channels))
-	for id := range t.channels {
-		ids = append(ids, id)
+	return t.deployments[key].entry
+}
+
+// EntryKeys returns the storage keys of the routed deployments' entries, sorted.
+func (t *Table) EntryKeys() []string {
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	keys := make([]string, 0, len(t.deployments))
+	for key := range t.deployments {
+		keys = append(keys, key)
 	}
-	slices.Sort(ids)
-	return ids
+	slices.Sort(keys)
+	return keys
 }
 
-// apply replaces a channel's routes with the bindings of a verified routing artifact. Under the replace
-// publish strategy, a channel only ever routes to one plan version.
+// apply replaces a deployment's routes with the bindings of a verified routing artifact. Under the replace
+// publish strategy, a deployment only ever routes to one plan version.
 func (t *Table) apply(entry Entry, artifact Artifact) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.removeLocked(artifact.Metadata.ChannelID)
-	t.channels[artifact.Metadata.ChannelID] = tableChannel{entry: entry, artifact: artifact}
+	key := entry.Target().EntryKey()
+	t.removeLocked(key)
+	t.deployments[key] = tableDeployment{entry: entry, artifact: artifact}
 	for _, binding := range artifact.Bindings.HTTP {
 		methods := t.http[binding.Path]
 		if methods == nil {
 			methods = map[string]HTTPRoute{}
 			t.http[binding.Path] = methods
 		}
-		methods[binding.Method] = route(artifact, binding)
+		methods[binding.Method] = route(entry, artifact, binding)
 	}
 }
 
-// remove stops routing a channel.
-func (t *Table) remove(channelID string) {
+// remove stops routing the deployment of an entry.
+func (t *Table) remove(entryKey string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.removeLocked(channelID)
+	t.removeLocked(entryKey)
 }
 
-func (t *Table) removeLocked(channelID string) {
-	channel, ok := t.channels[channelID]
+func (t *Table) removeLocked(entryKey string) {
+	deployment, ok := t.deployments[entryKey]
 	if !ok {
 		return
 	}
-	for _, binding := range channel.artifact.Bindings.HTTP {
+	for _, binding := range deployment.artifact.Bindings.HTTP {
 		delete(t.http[binding.Path], binding.Method)
 		if len(t.http[binding.Path]) == 0 {
 			delete(t.http, binding.Path)
 		}
 	}
-	delete(t.channels, channelID)
+	delete(t.deployments, entryKey)
 }
 
 // MatchHTTP returns the route for an HTTP request. It returns ErrNoRoute if no channel serves the path,
@@ -125,14 +135,18 @@ func (t *Table) MatchHTTP(method, path string) (HTTPRoute, []string, error) {
 	return HTTPRoute{}, allowed, ErrMethodNotAllowed
 }
 
-// Timers returns every timer route, sorted by channel and binding.
+// Timers returns every timer route to schedule, sorted by channel and binding. Sandboxes don't follow their
+// timers' schedules, so their timers are not included.
 func (t *Table) Timers() []TimerRoute {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	var routes []TimerRoute
-	for _, channel := range t.sortedChannels() {
-		for _, binding := range channel.artifact.Bindings.Timer {
-			routes = append(routes, route(channel.artifact, binding))
+	for _, deployment := range t.sorted() {
+		if deployment.entry.Environment == EnvironmentSandbox {
+			continue
+		}
+		for _, binding := range deployment.artifact.Bindings.Timer {
+			routes = append(routes, route(deployment.entry, deployment.artifact, binding))
 		}
 	}
 	return routes
@@ -143,30 +157,40 @@ func (t *Table) Subscriptions() []SubscriptionRoute {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	var routes []SubscriptionRoute
-	for _, channel := range t.sortedChannels() {
-		for _, binding := range channel.artifact.Bindings.MessageQueue {
-			routes = append(routes, route(channel.artifact, binding))
+	for _, deployment := range t.sorted() {
+		for _, binding := range deployment.artifact.Bindings.MessageQueue {
+			routes = append(routes, route(deployment.entry, deployment.artifact, binding))
 		}
 	}
 	return routes
 }
 
-func (t *Table) sortedChannels() []tableChannel {
-	channels := make([]tableChannel, 0, len(t.channels))
-	for _, channel := range t.channels {
-		channels = append(channels, channel)
+// sorted returns the deployments by channel, with a channel's production before its sandbox.
+func (t *Table) sorted() []tableDeployment {
+	deployments := make([]tableDeployment, 0, len(t.deployments))
+	for _, deployment := range t.deployments {
+		deployments = append(deployments, deployment)
 	}
-	slices.SortFunc(channels, func(a, b tableChannel) int {
-		return strings.Compare(a.artifact.Metadata.ChannelID, b.artifact.Metadata.ChannelID)
+	slices.SortFunc(deployments, func(a, b tableDeployment) int {
+		return cmp.Or(
+			strings.Compare(a.artifact.Metadata.ChannelID, b.artifact.Metadata.ChannelID),
+			strings.Compare(a.entry.Target().EntryKey(), b.entry.Target().EntryKey()),
+		)
 	})
-	return channels
+	return deployments
 }
 
-func route[B any](artifact Artifact, binding B) Route[B] {
+func route[B any](entry Entry, artifact Artifact, binding B) Route[B] {
+	environment := entry.Environment
+	if environment == "" {
+		environment = EnvironmentProduction
+	}
 	return Route[B]{
-		Metadata:    artifact.Metadata,
-		PlanVersion: artifact.PlanVersion,
-		Concurrency: artifact.Concurrency,
-		Binding:     binding,
+		Metadata:     artifact.Metadata,
+		DeploymentID: entry.DeploymentID,
+		Environment:  environment,
+		PlanVersion:  artifact.PlanVersion,
+		Concurrency:  artifact.Concurrency,
+		Binding:      binding,
 	}
 }

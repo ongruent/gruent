@@ -35,9 +35,9 @@ fun main() {
     exitProcess(2)
   }
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-  val bus: MessageBus = config.natsUrl?.let { NatsMessageBus.connect(it, "runtime-${config.deploymentId}", scope) }
+  val bus: MessageBus = config.natsUrl?.let { NatsMessageBus.connect(it, "runtime-${config.deployment.id}", scope) }
     ?: InMemoryMessageBus(scope).also { log.warn("${RuntimeConfig.NATS_URL} is not set; invocations only flow within this process") }
-  val reporter = ObservationReporter(bus, config.deploymentId, config.channelId, config.planVersion)
+  val reporter = ObservationReporter(bus, config.deployment.id, config.channelId, config.planVersion)
 
   val plan = try {
     loadPlan(config)
@@ -57,13 +57,13 @@ fun main() {
     exitProcess(1)
   }
 
-  val otel = config.otelEndpoint?.let { RuntimeOpenTelemetry.otlp(it, plan.metadata, config.environment) }
+  val otel = config.otelEndpoint?.let { RuntimeOpenTelemetry.otlp(it, plan.metadata, config.deployment, config.environment) }
     ?: RuntimeOpenTelemetry.noop().also { log.warn("${RuntimeConfig.OTEL_ENDPOINT} is not set; execution telemetry is dropped") }
 
   val worker = try {
     val registry = StepRegistry.discover()
     log.info("Steps available: {}", registry.identities.sortedBy { it.first }.joinToString { "${it.first}@${it.second}" })
-    ChannelWorker(plan, config.planVersion, registry, bus, OtelExecutionTelemetry(otel.openTelemetry), connections = connections)
+    ChannelWorker(plan, config.planVersion, config.deployment, registry, bus, OtelExecutionTelemetry(otel.openTelemetry), connections = connections)
   } catch (e: Exception) {
     log.error("Could not apply plan {}: {}", config.planVersion, e.message, e)
     reporter.report(Observation.FAILED, "could not apply the plan: ${e.message}")

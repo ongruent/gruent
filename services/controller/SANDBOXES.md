@@ -1,6 +1,6 @@
 # Sandbox lifecycle and promotion contract
 
-How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment are implemented** (see [README.md](README.md#deployments-and-environments)); sessions, routing and promotion are not.
+How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment and their routing are implemented** (see [README.md](README.md#deployments-and-environments)); sessions and promotion are not.
 
 ```mermaid
 flowchart LR
@@ -60,7 +60,7 @@ If either plan doesn't compile or can't be stored, the request returns the error
 ## While a sandbox runs
 
 - **Connections are real.** A sandbox can read and change real data. Stubbing comes later, as the equivalent of a unit test.
-- **Timers don't follow their schedule.** Users trigger them manually.
+- **Timers don't follow their schedule.** Users trigger them manually (`TriggerTimer`).
 - **HTTP triggers use the sandbox's own path.** Production's path stays the same, and neither environment receives the other's triggers.
 - **Failures are reported, not retried.** This includes Kubernetes: a sandbox worker that exits must not be restarted automatically, as a normal Deployment would do. The user can start a new session.
 - **Changes to the draft don't affect the session** or the plans it stored.
@@ -87,7 +87,7 @@ A tested version can be promoted at any time after its session ends. The stored 
 
 ## Rules for every deployment
 
-- **Identify a deployment by its own ID and environment**, never by channel ID or plan version. Plans don't name their environment, so two deployments can share a plan version.
+- **Identify a deployment by its own ID and environment**, never by channel ID or plan version. Plans don't name their environment. A sandbox plan's bindings use the sandbox's own path and subject, so it never has the same version as a production plan.
 - **Sandbox and production are independent.** Starting, stopping, or losing one never changes the other. Only promotion and direct publishing change production.
 - **Existing publish, unpublish, and status operations refer to production.** `app.channels.published_at` does too.
 - **Deleting a channel removes both deployments.** An active session is torn down first.

@@ -60,6 +60,12 @@ func (s storage) put(t *testing.T, signer *signing.Signer, kind, key string, val
 // publish routes POST /v1/trigger/http/<channelID> to the channel's runtime, in sync mode.
 func (s storage) publish(t *testing.T, signer *signing.Signer, channelID string) {
 	t.Helper()
+	s.publishTo(t, signer, routing.Target{ChannelID: channelID})
+}
+
+func (s storage) publishTo(t *testing.T, signer *signing.Signer, target routing.Target) {
+	t.Helper()
+	channelID := target.ChannelID
 	artifact := routing.Artifact{
 		APIVersion:  routing.APIVersion,
 		Kind:        routing.KindSourceRouting,
@@ -67,8 +73,8 @@ func (s storage) publish(t *testing.T, signer *signing.Signer, channelID string)
 		PlanVersion: "sha256:plan",
 		Bindings: routing.Bindings{
 			HTTP: []routing.HTTPBinding{{
-				BindingID: "bind_n_src", StepID: "n_src", Method: "POST", Path: routing.HTTPPath(channelID),
-				ResponseMode: routing.ResponseModeSync, TimeoutMs: 1000, Subject: routing.InvocationSubject(channelID),
+				BindingID: "bind_n_src", StepID: "n_src", Method: "POST", Path: target.HTTPPath(),
+				ResponseMode: routing.ResponseModeSync, TimeoutMs: 1000, Subject: target.InvocationSubject(),
 				InputModelRefs: []string{}, Overflow: routing.Overflow{Action: routing.OverflowReject, HTTPStatus: 429},
 			}},
 			Timer:        []routing.TimerBinding{},
@@ -77,10 +83,11 @@ func (s storage) publish(t *testing.T, signer *signing.Signer, channelID string)
 		InputModels: []routing.ModelReference{},
 		Concurrency: routing.Concurrency{MaxConcurrentExecutions: 1},
 	}
-	key := "orgs/o1/spaces/s1/channels/" + channelID + "/routing/r.json"
+	key := "orgs/o1/spaces/s1/channels/" + channelID + "/routing/r" + target.DeploymentID + ".json"
 	version := s.put(t, signer, routing.ArtifactRouting, key, artifact)
-	s.put(t, signer, routing.ArtifactRouteEntry, routing.EntryKey(channelID), routing.Entry{
+	s.put(t, signer, routing.ArtifactRouteEntry, target.EntryKey(), routing.Entry{
 		APIVersion: routing.APIVersion, Kind: routing.KindRouteEntry, Metadata: artifact.Metadata,
+		DeploymentID: target.DeploymentID, Environment: target.Environment,
 		Routing: routing.ArtifactRef{Kind: routing.ArtifactRouting, Version: version, Key: key},
 	})
 }
@@ -209,7 +216,7 @@ type failingRequester struct{ err error }
 func (f failingRequester) Request(context.Context, string, []byte) ([]byte, error) { return nil, f.err }
 
 // TestTriggerOverNATS sends requests through the route, NATS request/reply and a stand-in runtime worker
-// subscribed like ChannelWorker (queue group runtime.<channel ID>). Needs NATS_TEST_URL.
+// subscribed like ChannelWorker (queue group runtime.<deployment ID>). Needs NATS_TEST_URL.
 func TestTriggerOverNATS(t *testing.T) {
 	url := os.Getenv("NATS_TEST_URL")
 	if url == "" {
@@ -221,7 +228,7 @@ func TestTriggerOverNATS(t *testing.T) {
 	}
 	defer connection.Close()
 	worker := &runtime{}
-	subscription, err := connection.QueueSubscribe(routing.InvocationSubject("c1"), "runtime.c1", func(message *nats.Msg) {
+	subscription, err := connection.QueueSubscribe(routing.InvocationSubject("c1"), "runtime.d1", func(message *nats.Msg) {
 		reply, err := worker.Request(context.Background(), message.Subject, message.Data)
 		if err != nil {
 			t.Error(err)

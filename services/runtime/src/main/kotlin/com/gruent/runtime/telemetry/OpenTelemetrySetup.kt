@@ -1,5 +1,6 @@
 package com.gruent.runtime.telemetry
 
+import com.gruent.runtime.Deployment
 import com.gruent.runtime.plan.Metadata
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.common.Attributes
@@ -31,23 +32,11 @@ class RuntimeOpenTelemetry private constructor(
 
     /**
      * Exports to [endpoint] (e.g. http://otel-collector:4317). Every span and log carries the channel's
-     * identity as resource attributes, which is how the API finds channel executions among the
-     * platform's other telemetry.
+     * and deployment's identity as resource attributes, which is how the API finds channel executions among
+     * the platform's other telemetry, and tells production and sandbox apart. [environment] is the platform's.
      */
-    fun otlp(endpoint: String, metadata: Metadata, environment: String): RuntimeOpenTelemetry {
-      val resource = Resource.getDefault().merge(
-        Resource.create(
-          Attributes.builder()
-            .put("service.name", SERVICE_NAME)
-            .put("service.instance.id", metadata.channelId)
-            .put("deployment.environment", environment)
-            .put(TelemetryAttributes.WORKLOAD, TelemetryAttributes.WORKLOAD_CHANNEL)
-            .put(TelemetryAttributes.ORG_ID, metadata.orgId)
-            .put(TelemetryAttributes.SPACE_ID, metadata.spaceId)
-            .put(TelemetryAttributes.CHANNEL_ID, metadata.channelId)
-            .build(),
-        ),
-      )
+    fun otlp(endpoint: String, metadata: Metadata, deployment: Deployment, environment: String): RuntimeOpenTelemetry {
+      val resource = resource(metadata, deployment, environment)
       val tracerProvider = SdkTracerProvider.builder()
         .setResource(resource)
         .addSpanProcessor(BatchSpanProcessor.builder(OtlpGrpcSpanExporter.builder().setEndpoint(endpoint).build()).build())
@@ -62,5 +51,22 @@ class RuntimeOpenTelemetry private constructor(
         .build()
       return RuntimeOpenTelemetry(sdk, sdk)
     }
+
+    internal fun resource(metadata: Metadata, deployment: Deployment, environment: String): Resource =
+      Resource.getDefault().merge(
+        Resource.create(
+          Attributes.builder()
+            .put("service.name", SERVICE_NAME)
+            .put("service.instance.id", deployment.id)
+            .put("deployment.environment", environment)
+            .put(TelemetryAttributes.WORKLOAD, TelemetryAttributes.WORKLOAD_CHANNEL)
+            .put(TelemetryAttributes.ORG_ID, metadata.orgId)
+            .put(TelemetryAttributes.SPACE_ID, metadata.spaceId)
+            .put(TelemetryAttributes.CHANNEL_ID, metadata.channelId)
+            .put(TelemetryAttributes.DEPLOYMENT_ID, deployment.id)
+            .put(TelemetryAttributes.DEPLOYMENT_ENVIRONMENT, deployment.environment)
+            .build(),
+        ),
+      )
   }
 }

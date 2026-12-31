@@ -76,14 +76,21 @@ func testArtifact(channelID string, method string) Artifact {
 	}
 }
 
-// publish writes a routing artifact and its table entry, as the controller does on publish.
+// publish writes a routing artifact and its table entry, as the controller does on publish. The entry
+// doesn't name its deployment, like those written before deployments had an environment.
 func (m memoryStorage) publish(t *testing.T, signer *signing.Signer, artifact Artifact) {
+	t.Helper()
+	m.publishTo(t, signer, Target{ChannelID: artifact.Metadata.ChannelID}, artifact)
+}
+
+func (m memoryStorage) publishTo(t *testing.T, signer *signing.Signer, target Target, artifact Artifact) {
 	t.Helper()
 	data, _ := json.Marshal(artifact)
 	key := fmt.Sprintf("orgs/o1/spaces/s1/channels/%s/routing/%s.json", artifact.Metadata.ChannelID, strings.TrimPrefix(signing.Digest(data), "sha256:"))
 	version := m.put(t, signer, ArtifactRouting, key, artifact)
-	m.put(t, signer, ArtifactRouteEntry, EntryKey(artifact.Metadata.ChannelID), Entry{
+	m.put(t, signer, ArtifactRouteEntry, target.EntryKey(), Entry{
 		APIVersion: APIVersion, Kind: KindRouteEntry, Metadata: artifact.Metadata,
+		DeploymentID: target.DeploymentID, Environment: target.Environment,
 		Routing: ArtifactRef{Kind: ArtifactRouting, Version: version, Key: key},
 	})
 }
@@ -117,7 +124,7 @@ func TestReconcileAppliesReplacesAndRemovesChannels(t *testing.T) {
 	storage.publish(t, signer, testArtifact("c2", "GET"))
 
 	changes := reconcile(t, reconciler)
-	if !slices.Equal(changes.Applied, []string{"c1", "c2"}) || len(changes.Failed) > 0 {
+	if !slices.Equal(changes.Applied, []string{EntryKey("c1"), EntryKey("c2")}) || len(changes.Failed) > 0 {
 		t.Fatalf("unexpected changes: %+v", changes)
 	}
 	route, _, err := reconciler.Table.MatchHTTP("POST", "/v1/trigger/http/c1")
@@ -135,7 +142,7 @@ func TestReconcileAppliesReplacesAndRemovesChannels(t *testing.T) {
 	delete(storage, EntryKey("c2"))
 	delete(storage, EntryKey("c2")+".sig")
 	changes = reconcile(t, reconciler)
-	if !slices.Equal(changes.Applied, []string{"c1"}) || !slices.Equal(changes.Removed, []string{"c2"}) {
+	if !slices.Equal(changes.Applied, []string{EntryKey("c1")}) || !slices.Equal(changes.Removed, []string{EntryKey("c2")}) {
 		t.Fatalf("unexpected changes: %+v", changes)
 	}
 	if _, allowed, err := reconciler.Table.MatchHTTP("POST", "/v1/trigger/http/c1"); !errors.Is(err, ErrMethodNotAllowed) || !slices.Equal(allowed, []string{"PUT"}) {
@@ -175,6 +182,11 @@ func TestReconcileRejectsUnverifiedEntries(t *testing.T) {
 			storage.publish(t, signer, artifact)
 		},
 	}
+	cases["artifact publishes to a foreign subject"] = func(t *testing.T, signer *signing.Signer, storage memoryStorage) {
+		artifact := testArtifact("c1", "POST")
+		artifact.Bindings.HTTP[0].Subject = InvocationSubject("c2")
+		storage.publish(t, signer, artifact)
+	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
 			signer, storage, reconciler := setup(t)
@@ -182,10 +194,10 @@ func TestReconcileRejectsUnverifiedEntries(t *testing.T) {
 			mutate(t, signer, storage)
 
 			changes := reconcile(t, reconciler)
-			if changes.Failed["c1"] == nil || len(changes.Applied) > 0 {
+			if changes.Failed[EntryKey("c1")] == nil || len(changes.Applied) > 0 {
 				t.Fatalf("expected c1 to fail verification, got %+v", changes)
 			}
-			if reconciler.Table.Version("c1") != "" {
+			if reconciler.Table.Version(EntryKey("c1")) != "" {
 				t.Fatal("an unverified entry was applied")
 			}
 		})
@@ -196,12 +208,12 @@ func TestReconcileKeepsRoutesWhenAnUpdateFailsVerification(t *testing.T) {
 	signer, storage, reconciler := setup(t)
 	storage.publish(t, signer, testArtifact("c1", "POST"))
 	reconcile(t, reconciler)
-	version := reconciler.Table.Version("c1")
+	version := reconciler.Table.Version(EntryKey("c1"))
 
 	storage.publish(t, signer, testArtifact("c1", "PUT"))
 	delete(storage, EntryKey("c1")+".sig") // e.g. read between the entry and its signature being written
 	changes := reconcile(t, reconciler)
-	if changes.Failed["c1"] == nil || reconciler.Table.Version("c1") != version {
+	if changes.Failed[EntryKey("c1")] == nil || reconciler.Table.Version(EntryKey("c1")) != version {
 		t.Fatalf("expected the previous routes to be kept, got %+v", changes)
 	}
 }

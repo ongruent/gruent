@@ -22,6 +22,7 @@ import java.time.Instant
  * Resource attributes (every span and log of a runtime worker):
  * - [WORKLOAD] = [WORKLOAD_CHANNEL]
  * - [ORG_ID], [SPACE_ID], [CHANNEL_ID]
+ * - [DEPLOYMENT_ID], [DEPLOYMENT_ENVIRONMENT] (production or sandbox)
  *
  * Span and log attributes: [EXECUTION_ID], [PLAN_VERSION], [INVOCATION_ID], [TRIGGER], [BINDING_ID], and on
  * step spans and logs [STEP_ID], [STEP_NAME], [STEP_TYPE]. The execution span ([EXECUTION_SPAN_NAME]) and
@@ -33,6 +34,8 @@ object TelemetryAttributes {
   const val ORG_ID = "gruent.org.id"
   const val SPACE_ID = "gruent.space.id"
   const val CHANNEL_ID = "gruent.channel.id"
+  const val DEPLOYMENT_ID = "gruent.deployment.id"
+  const val DEPLOYMENT_ENVIRONMENT = "gruent.deployment.environment"
 
   const val EXECUTION_ID = "gruent.execution.id"
   const val EXECUTION_STATUS = "gruent.execution.status"

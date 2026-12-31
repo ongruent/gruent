@@ -10,13 +10,16 @@ import (
 // Invocation is the message a source service publishes to a binding's Subject to start one execution of
 // a channel. Runtimes reject invocations whose PlanVersion they are not serving.
 type Invocation struct {
-	APIVersion  string   `json:"apiVersion"`
-	Kind        string   `json:"kind"`
-	ID          string   `json:"id"`
-	Metadata    Metadata `json:"metadata"`
-	PlanVersion string   `json:"planVersion"`
-	BindingID   string   `json:"bindingId"`
-	StepID      string   `json:"stepId"`
+	APIVersion string   `json:"apiVersion"`
+	Kind       string   `json:"kind"`
+	ID         string   `json:"id"`
+	Metadata   Metadata `json:"metadata"`
+	// DeploymentID is the deployment the invocation is for. Runtimes reject invocations for another one.
+	// It is empty if the route entry doesn't name its deployment (see Entry).
+	DeploymentID string `json:"deploymentId,omitempty"`
+	PlanVersion  string `json:"planVersion"`
+	BindingID    string `json:"bindingId"`
+	StepID       string `json:"stepId"`
 	// Trigger is TriggerHTTP, TriggerTimer or TriggerMessageQueue.
 	Trigger    string    `json:"trigger"`
 	ReceivedAt time.Time `json:"receivedAt"`
@@ -74,15 +77,16 @@ func NewInvocationID() string {
 
 func newInvocation[B any](r Route[B], id, trigger, bindingID, stepID string, at time.Time) Invocation {
 	return Invocation{
-		APIVersion:  APIVersion,
-		Kind:        KindInvocation,
-		ID:          id,
-		Metadata:    r.Metadata,
-		PlanVersion: r.PlanVersion,
-		BindingID:   bindingID,
-		StepID:      stepID,
-		Trigger:     trigger,
-		ReceivedAt:  at.UTC(),
+		APIVersion:   APIVersion,
+		Kind:         KindInvocation,
+		ID:           id,
+		Metadata:     r.Metadata,
+		DeploymentID: r.DeploymentID,
+		PlanVersion:  r.PlanVersion,
+		BindingID:    bindingID,
+		StepID:       stepID,
+		Trigger:      trigger,
+		ReceivedAt:   at.UTC(),
 	}
 }
 

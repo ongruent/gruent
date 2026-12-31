@@ -25,6 +25,13 @@ SELECT * FROM app.channel_deployments
 WHERE channel_id = $1
 ORDER BY environment;
 
+-- name: ReserveChannelDeployment :one
+-- The no-op update makes the statement return the deployment if it exists.
+INSERT INTO app.channel_deployments (channel_id, environment, space_id, desired_state, preparation_status)
+VALUES ($1, $2, $3, 'unpublished', 'ready')
+ON CONFLICT (channel_id, environment) DO UPDATE SET environment = EXCLUDED.environment
+RETURNING *;
+
 -- name: RecordChannelDeploymentPrepared :one
 INSERT INTO app.channel_deployments (
   channel_id, environment, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version,

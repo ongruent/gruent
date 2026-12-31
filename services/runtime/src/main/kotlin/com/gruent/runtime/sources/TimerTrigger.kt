@@ -29,6 +29,7 @@ class TimerTrigger(
   private val binding: TimerBinding,
   private val metadata: Metadata,
   private val planVersion: String,
+  private val deploymentId: String,
   private val publish: (subject: String, invocation: Invocation) -> Unit,
   private val clock: Clock = Clock.systemUTC(),
   private val sleep: suspend (Duration) -> Unit = { delay(it.toMillis().coerceAtLeast(0)) },
@@ -54,6 +55,7 @@ class TimerTrigger(
     val invocation = Invocation(
       id = newInvocationId(),
       metadata = InvocationMetadata(metadata.orgId, metadata.spaceId, metadata.channelId, metadata.channelName.ifEmpty { null }),
+      deploymentId = deploymentId,
       planVersion = planVersion,
       bindingId = binding.bindingId,
       stepId = binding.stepId,

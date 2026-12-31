@@ -2,9 +2,13 @@
 //
 // The controller compiles each published channel into a signed routing artifact (Artifact) that lists the
 // channel's source bindings: the HTTP routes, timer schedules and message queue subscriptions that start
-// executions of the channel. It then writes a signed route table entry (Entry) for the channel at
-// EntryKey(channelID), which points to the channel's current routing artifact. Unpublishing a channel
-// deletes its entry. The set of entries under EntryPrefix is the routing table in file storage.
+// executions of the channel. It then writes a signed route table entry (Entry) for the deployment at
+// Target.EntryKey, which points to the deployment's current routing artifact. Unpublishing a deployment
+// deletes its entry. The entries under EntryPrefix and SandboxEntryPrefix are the routing table in file
+// storage.
+//
+// A channel's production and its sandbox are separate deployments. Target derives the names that keep
+// their triggers apart: production's come from the channel ID, and a sandbox's from its deployment ID.
 //
 // Source services never read Postgres. They list the entries, verify them and the routing artifacts they
 // point to (see package signing), and reconcile an in-memory Table (see Reconciler). When a trigger fires,
@@ -33,27 +37,75 @@ const (
 	ArtifactRouteEntry = "route_entry"
 )
 
-// EntryPrefix is the storage prefix of the routing table: one entry per published channel.
-const EntryPrefix = "routing/v1/channels/"
+// Environments of a deployment.
+const (
+	EnvironmentProduction = "production"
+	EnvironmentSandbox    = "sandbox"
+)
 
-// EntryKey returns the storage key of a channel's route table entry.
+// Storage prefixes of the routing table: one entry per channel published to production, and one per
+// running sandbox.
+const (
+	EntryPrefix        = "routing/v1/channels/"
+	SandboxEntryPrefix = "routing/v1/sandboxes/"
+)
+
+// EntryKey returns the storage key of a channel's production route table entry.
 func EntryKey(channelID string) string {
 	return EntryPrefix + channelID + ".json"
 }
 
-// HTTPPathPrefix is the public path prefix of HTTP source routes.
-const HTTPPathPrefix = "/v1/trigger/http/"
+// Public path prefixes of HTTP source routes.
+const (
+	HTTPPathPrefix        = "/v1/trigger/http/"
+	SandboxHTTPPathPrefix = HTTPPathPrefix + "sandbox/"
+)
 
-// HTTPPath returns the public path of a channel's HTTP source. It keeps the shape of the legacy
+// HTTPPath returns the public path of a channel's HTTP source in production. It keeps the shape of the legacy
 // /v1/trigger/http/:channelId API, so existing clients keep working when the ingress replaces it.
 func HTTPPath(channelID string) string {
 	return HTTPPathPrefix + channelID
 }
 
-// InvocationSubject returns the NATS subject that source services publish a channel's invocations to.
+// InvocationSubject returns the NATS subject that source services publish a channel's production
+// invocations to.
 // Channel IDs are alphanumeric, so they are valid subject tokens.
 func InvocationSubject(channelID string) string {
 	return fmt.Sprintf("gruent.v1.invocations.%s", channelID)
+}
+
+// Target is the deployment that triggers are routed to.
+type Target struct {
+	ChannelID string
+	// DeploymentID is required for sandboxes, whose names are derived from it. Deployment IDs are lowercase
+	// hex, so they are valid subject tokens and path segments.
+	DeploymentID string
+	// Environment is EnvironmentProduction or EnvironmentSandbox. Empty means production.
+	Environment string
+}
+
+// EntryKey returns the storage key of the deployment's route table entry.
+func (t Target) EntryKey() string {
+	if t.Environment == EnvironmentSandbox {
+		return SandboxEntryPrefix + t.DeploymentID + ".json"
+	}
+	return EntryKey(t.ChannelID)
+}
+
+// HTTPPath returns the public path of the deployment's HTTP source.
+func (t Target) HTTPPath() string {
+	if t.Environment == EnvironmentSandbox {
+		return SandboxHTTPPathPrefix + t.DeploymentID
+	}
+	return HTTPPath(t.ChannelID)
+}
+
+// InvocationSubject returns the NATS subject of the deployment's invocations.
+func (t Target) InvocationSubject() string {
+	if t.Environment == EnvironmentSandbox {
+		return fmt.Sprintf("gruent.v1.invocations.sandbox.%s", t.DeploymentID)
+	}
+	return InvocationSubject(t.ChannelID)
 }
 
 // ArtifactRef is the identity of an artifact: its kind and version. Key is the artifact's storage key,
@@ -85,13 +137,22 @@ type Artifact struct {
 	Concurrency Concurrency      `json:"concurrency"`
 }
 
-// Entry is a channel's entry in the routing table. Unlike artifacts, entries are mutable: the controller
-// overwrites an entry when it publishes a new version of the channel, and signs each content version.
+// Entry is a deployment's entry in the routing table. Unlike artifacts, entries are mutable: the controller
+// overwrites an entry when it publishes a new version to the deployment, and signs each content version.
 type Entry struct {
-	APIVersion string      `json:"apiVersion"`
-	Kind       string      `json:"kind"`
-	Metadata   Metadata    `json:"metadata"`
-	Routing    ArtifactRef `json:"routing"`
+	APIVersion string   `json:"apiVersion"`
+	Kind       string   `json:"kind"`
+	Metadata   Metadata `json:"metadata"`
+	// DeploymentID and Environment identify the deployment. They are empty in production entries written
+	// before channels had a deployment per environment.
+	DeploymentID string      `json:"deploymentId,omitempty"`
+	Environment  string      `json:"environment,omitempty"`
+	Routing      ArtifactRef `json:"routing"`
+}
+
+// Target returns the deployment that the entry routes to.
+func (e Entry) Target() Target {
+	return Target{ChannelID: e.Metadata.ChannelID, DeploymentID: e.DeploymentID, Environment: e.Environment}
 }
 
 // ModelReference identifies a model at a specific revision.

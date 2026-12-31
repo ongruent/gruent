@@ -139,6 +139,8 @@ type Querier interface {
 	RecordChannelDeploymentPrepared(ctx context.Context, arg RecordChannelDeploymentPreparedParams) (AppChannelDeployment, error)
 	RemoveAppliedTag(ctx context.Context, id string) error
 	RemoveAppliedTagBySubject(ctx context.Context, tagID string, connectionID *string) error
+	// The no-op update makes the statement return the deployment if it exists.
+	ReserveChannelDeployment(ctx context.Context, channelID string, environment string, spaceID string) (AppChannelDeployment, error)
 	SearchUsers(ctx context.Context, organizationID string, query *string) ([]AppUser, error)
 	SetChannelDeploymentUnpublished(ctx context.Context, channelID string, environment string) (AppChannelDeployment, error)
 	SetChannelDeploymentWorker(ctx context.Context, workerID *string, iD string) (AppChannelDeployment, error)

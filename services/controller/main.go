@@ -45,8 +45,9 @@ func main() {
 			panic(fmt.Errorf("failed to subscribe to runtime observations: %v", err))
 		}
 		defer connection.Close()
+		service.PublishInvocation = publishInvocation(connection)
 	} else {
-		fmt.Println("NATS_URL is not set: runtime observations are not recorded")
+		fmt.Println("NATS_URL is not set: runtime observations are not recorded and sandbox timers can't be triggered")
 	}
 
 	server := api.New(service)
@@ -118,6 +119,22 @@ func subscribeObservations(service *deployments.Service, url string) (*nats.Conn
 		return nil, err
 	}
 	return connection, nil
+}
+
+// publishInvocation returns a function that publishes a message and waits until the server received it.
+func publishInvocation(connection *nats.Conn) func(context.Context, string, []byte) error {
+	return func(ctx context.Context, subject string, data []byte) error {
+		// While disconnected, the client would buffer the message and deliver it at an arbitrary later time.
+		if !connection.IsConnected() {
+			return nats.ErrDisconnected
+		}
+		if err := connection.Publish(subject, data); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		return connection.FlushWithContext(ctx)
+	}
 }
 
 func valueOr(value, fallback string) string {

@@ -87,6 +87,10 @@ func (f fakeDeployments) Status(_ context.Context, _, environment string) (deplo
 	return f.state, f.err
 }
 
+func (f fakeDeployments) TriggerTimer(context.Context, string) (string, error) {
+	return "i1", f.err
+}
+
 func (f fakeDeployments) DeleteDeployments(context.Context, string) error {
 	return f.err
 }
@@ -167,6 +171,22 @@ func TestRequestsSelectAnEnvironment(t *testing.T) {
 				t.Fatalf("got %v, want InvalidArgument", err)
 			}
 		})
+	}
+}
+
+func TestTriggerTimer(t *testing.T) {
+	ctx := context.Background()
+	response, err := newControllerGRPC(fakeDeployments{}).TriggerTimer(ctx, &pb.TriggerTimerRequest{ChannelId: "c1"})
+	if err != nil || response.GetInvocationId() != "i1" {
+		t.Fatalf("unexpected response %v, %v", response, err)
+	}
+	if _, err := newControllerGRPC(fakeDeployments{}).TriggerTimer(ctx, &pb.TriggerTimerRequest{}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("got %v, want InvalidArgument", err)
+	}
+	for _, want := range []error{deployments.ErrSandboxNotRunning, deployments.ErrNoTimer} {
+		if _, err := newControllerGRPC(fakeDeployments{err: want}).TriggerTimer(ctx, &pb.TriggerTimerRequest{ChannelId: "c1"}); status.Code(err) != codes.FailedPrecondition {
+			t.Fatalf("got %v, want FailedPrecondition", err)
+		}
 	}
 }
 

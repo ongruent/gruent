@@ -37,6 +37,15 @@ func (m *memoryStore) state(channelID, environment, spaceID string) State {
 	return state
 }
 
+func (m *memoryStore) Reserve(_ context.Context, channelID, environment, spaceID string) (State, error) {
+	state := m.state(channelID, environment, spaceID)
+	if state.DesiredState == "" {
+		state.DesiredState, state.PreparationStatus = DesiredUnpublished, PreparationReady
+	}
+	m.states[state.ID] = state
+	return state, nil
+}
+
 func (m *memoryStore) RecordPrepared(_ context.Context, p Prepared) (State, error) {
 	for _, reference := range p.Artifacts {
 		m.artifacts[p.ChannelID+reference.Kind+reference.Version] = true

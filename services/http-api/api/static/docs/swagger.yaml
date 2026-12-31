@@ -569,6 +569,11 @@ paths:
         in: query
         name: page
         type: integer
+      - description: Deployment environment (production or sandbox). Lists the executions
+          of both if omitted
+        in: query
+        name: environment
+        type: string
       - description: Results per page
         in: query
         name: resultsPerPage
