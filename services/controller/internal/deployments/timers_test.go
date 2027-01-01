@@ -26,10 +26,7 @@ func TestEnvironmentsAreRoutedSeparately(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sandbox, err := service.Publish(ctx, "c1", EnvironmentSandbox)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sandbox := startSandbox(t, service, "c1")
 	if sandbox.DesiredVersion() == production.DesiredVersion() {
 		t.Fatal("the sandbox runs production's plan, so it would receive production's triggers")
 	}
@@ -46,7 +43,7 @@ func TestEnvironmentsAreRoutedSeparately(t *testing.T) {
 		t.Fatalf("unexpected timers %+v", timers)
 	}
 
-	if _, err := service.Unpublish(ctx, "c1", EnvironmentSandbox); err != nil {
+	if _, err := service.StopSandbox(ctx, "c1"); err != nil {
 		t.Fatal(err)
 	}
 	changes, err = reconciler.Reconcile(ctx)
@@ -66,10 +63,7 @@ func TestTriggerTimerReportsWhyItWasRefused(t *testing.T) {
 	service, _, _, _ := newService(timerChannel(256))
 	concurrent, queued := 2, 0
 	service.SandboxLimits = plan.SandboxLimits{MaxConcurrentExecutions: &concurrent, MaxQueuedExecutions: &queued}
-	sandbox, err := service.Publish(ctx, "c1", EnvironmentSandbox)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sandbox := startSandbox(t, service, "c1")
 	if _, err := observe(t, service, sandbox.ID, sandbox.DesiredVersion(), ObservedApplied); err != nil {
 		t.Fatal(err)
 	}
@@ -109,11 +103,10 @@ func TestSandboxLimitsReachTheSandboxWorkerOnly(t *testing.T) {
 	service.Runtimes = fake
 	memory, cpu := 128, 500
 	service.SandboxLimits = plan.SandboxLimits{MemoryMiB: &memory, CPUMillis: &cpu}
-	for _, environment := range []string{EnvironmentProduction, EnvironmentSandbox} {
-		if _, err := service.Publish(ctx, "c1", environment); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := service.Publish(ctx, "c1", EnvironmentProduction); err != nil {
+		t.Fatal(err)
 	}
+	startSandbox(t, service, "c1")
 	if worker := fake.workers[sandboxWorker]; worker.MemoryMiB != 128 || worker.CPUMillis != 500 {
 		t.Fatalf("the sandbox worker is not limited: %+v", worker)
 	}
@@ -148,10 +141,7 @@ func TestTriggerTimerPublishesToTheRunningSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	notRunning("only production runs")
-	sandbox, err := service.Publish(ctx, "c1", EnvironmentSandbox)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sandbox := startSandbox(t, service, "c1")
 	notRunning("the sandbox is starting")
 	if _, err := observe(t, service, sandbox.ID, sandbox.DesiredVersion(), ObservedApplied); err != nil {
 		t.Fatal(err)
@@ -171,7 +161,7 @@ func TestTriggerTimerPublishesToTheRunningSandbox(t *testing.T) {
 	}
 
 	published = 0
-	if _, err := service.Unpublish(ctx, "c1", EnvironmentSandbox); err != nil {
+	if _, err := service.StopSandbox(ctx, "c1"); err != nil {
 		t.Fatal(err)
 	}
 	notRunning("the sandbox was stopped")

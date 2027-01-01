@@ -22,6 +22,12 @@ class RuntimeConfigTest {
     assertEquals("GRUENT_DEPLOYMENT_ID is required", error.message)
   }
 
+  @Test
+  fun `only sandboxes have a session`() {
+    assertEquals(null, RuntimeConfig.fromEnvironment(environment).deployment.sessionId)
+    assertEquals("s1", RuntimeConfig.fromEnvironment(environment + (RuntimeConfig.SESSION_ID to "s1")).deployment.sessionId)
+  }
+
   // A sandbox that ran as production would follow its timers' schedules.
   @Test
   fun `the deployment environment is required`() {

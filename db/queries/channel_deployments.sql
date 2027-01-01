@@ -98,6 +98,17 @@ SET observed_status = sqlc.arg(observed_status),
 WHERE id = sqlc.arg(id)
 RETURNING *;
 
+-- name: ResetChannelDeploymentObserved :one
+-- Forgets what the last worker reported, before a new one is deployed.
+UPDATE app.channel_deployments
+SET observed_status = 'unknown',
+    observed_version = NULL,
+    observed_message = NULL,
+    observed_at = NULL,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING *;
+
 -- name: SetChannelDeploymentWorker :one
 UPDATE app.channel_deployments
 SET worker_id = sqlc.arg(worker_id),

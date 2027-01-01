@@ -17,7 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// KubeClient is a minimal Kubernetes API client: server-side apply and delete of namespaced objects. The
+// KubeClient is a minimal Kubernetes API client: server-side apply, get and delete of namespaced objects. The
 // controller only manages a few object kinds, so it doesn't depend on client-go.
 type KubeClient struct {
 	Server string
@@ -36,23 +36,38 @@ func (c *KubeClient) Apply(ctx context.Context, path string, object any) error {
 		return err
 	}
 	// JSON is valid YAML, so it can be sent as an apply patch.
-	_, err = c.do(ctx, http.MethodPatch, path+"?fieldManager="+FieldManager+"&force=true", "application/apply-patch+yaml", body)
+	_, _, err = c.do(ctx, http.MethodPatch, path+"?fieldManager="+FieldManager+"&force=true", "application/apply-patch+yaml", body)
 	return err
+}
+
+// Get reads an object into target. It reports false if the object does not exist.
+func (c *KubeClient) Get(ctx context.Context, path string, target any) (bool, error) {
+	status, data, err := c.do(ctx, http.MethodGet, path, "application/json", nil)
+	if status == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := json.Unmarshal(data, target); err != nil {
+		return false, fmt.Errorf("decode %s: %w", path, err)
+	}
+	return true, nil
 }
 
 // Delete deletes an object. A missing object is not an error.
 func (c *KubeClient) Delete(ctx context.Context, path string) error {
-	status, err := c.do(ctx, http.MethodDelete, path, "application/json", []byte(`{"propagationPolicy":"Foreground"}`))
+	status, _, err := c.do(ctx, http.MethodDelete, path, "application/json", []byte(`{"propagationPolicy":"Foreground"}`))
 	if status == http.StatusNotFound {
 		return nil
 	}
 	return err
 }
 
-func (c *KubeClient) do(ctx context.Context, method, path, contentType string, body []byte) (int, error) {
+func (c *KubeClient) do(ctx context.Context, method, path, contentType string, body []byte) (int, []byte, error) {
 	request, err := http.NewRequestWithContext(ctx, method, c.Server+path, bytes.NewReader(body))
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	request.Header.Set("Content-Type", contentType)
 	request.Header.Set("Accept", "application/json")
@@ -61,14 +76,14 @@ func (c *KubeClient) do(ctx context.Context, method, path, contentType string, b
 	}
 	response, err := c.HTTP.Do(request)
 	if err != nil {
-		return 0, err
+		return 0, nil, err
 	}
 	defer response.Body.Close()
-	data, _ := io.ReadAll(io.LimitReader(response.Body, 64<<10))
+	data, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if response.StatusCode >= 300 {
-		return response.StatusCode, fmt.Errorf("kubernetes %s %s: %s: %s", method, path, response.Status, bytes.TrimSpace(data))
+		return response.StatusCode, nil, fmt.Errorf("kubernetes %s %s: %s: %s", method, path, response.Status, bytes.TrimSpace(data))
 	}
-	return response.StatusCode, nil
+	return response.StatusCode, data, err
 }
 
 // Paths of the in-cluster service account credentials.

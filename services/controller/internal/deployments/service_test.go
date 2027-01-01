@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/ongruent/gruent/libs/engine/routing"
 	"github.com/ongruent/gruent/libs/engine/signing"
@@ -18,10 +19,13 @@ type memoryStore struct {
 	// By deployment ID, which is "<channel ID>-<environment>".
 	states    map[string]State
 	artifacts map[string]bool
+	// Oldest first. Session IDs are "s<number>".
+	sessions []*memorySession
+	now      time.Time
 }
 
 func newMemoryStore() *memoryStore {
-	return &memoryStore{states: map[string]State{}, artifacts: map[string]bool{}}
+	return &memoryStore{states: map[string]State{}, artifacts: map[string]bool{}, now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
 }
 
 func deploymentID(channelID, environment string) string {
@@ -149,6 +153,11 @@ func (c channels) Channel(_ context.Context, channelID string) (compiler.Input, 
 	return compiler.Input{OrgID: "o1", SpaceID: "s1", ChannelID: channelID, ChannelName: "Channel", Config: config}, nil
 }
 
+func (c channels) Draft(ctx context.Context, channelID string) (Draft, error) {
+	input, err := c.Channel(ctx, channelID)
+	return Draft{Input: input, Version: 3}, err
+}
+
 type noDependencies struct{}
 
 func (noDependencies) Model(context.Context, string, string) (compiler.ModelRecord, error) {
@@ -186,7 +195,7 @@ func newService(config []byte) (*Service, *artifacts.MemoryStore, *memoryStore, 
 	files := artifacts.NewMemoryStore()
 	store := newMemoryStore()
 	source := channels{"c1": config}
-	return &Service{Channels: source, Resolver: noDependencies{}, Artifacts: files, Signer: testSigner(), Store: store}, files, store, source
+	return &Service{Channels: source, Resolver: noDependencies{}, Artifacts: files, Signer: testSigner(), Store: store, Sessions: store, SessionPolicy: DefaultSessionPolicy()}, files, store, source
 }
 
 func TestPublishRecordsDesiredStateWithoutObservingIt(t *testing.T) {

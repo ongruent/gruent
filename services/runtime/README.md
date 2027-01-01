@@ -75,6 +75,7 @@ docker exec gruent-control-plane kubectl --kubeconfig /etc/kubernetes/admin.conf
 | --- | --- |
 | `GRUENT_DEPLOYMENT_ID` | The deployment that the worker reports for (set by the controller). |
 | `GRUENT_DEPLOYMENT_ENVIRONMENT` | `production` or `sandbox`. Sandboxes don't schedule timers (set by the controller). |
+| `GRUENT_SANDBOX_SESSION_ID` | The session of a sandbox's worker, which its reports name. With it, the worker repeats `applied` every 15 seconds (set by the controller). |
 | `GRUENT_CHANNEL_ID`, `GRUENT_PLAN_KEY`, `GRUENT_PLAN_VERSION` | The plan to serve (set by the controller). |
 | `ARTIFACT_SIGNING_KEYRING` | Trusted signing keys, `<key ID>=<base64 public key>,…`. |
 | `ARTIFACT_STORAGE_ENDPOINT`, `_BUCKET`, `_REGION`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`, `_USE_SSL` | S3-compatible artifact storage. |
@@ -149,7 +150,7 @@ itself, so the timer path already goes through the same invocation subject, admi
 other sources. Moving timers to a source service only removes `TimerTrigger` from the worker. The cron
 syntax matches the controller's validation (robfig/cron with optional seconds and descriptors).
 
-**One dedicated worker per channel**, `Recreate` strategy. Versions never run side by side (publish
+**One dedicated worker per deployment**, `Recreate` strategy for production. A sandbox session's worker is a Pod that is never restarted. Versions never run side by side (publish
 strategy `replace`): the old worker stops admitting, drains within the termination grace period, and
 reports `stopped`; the controller ignores `stopped` reports for versions that are no longer desired.
 

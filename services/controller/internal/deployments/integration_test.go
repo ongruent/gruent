@@ -4,14 +4,18 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	sqlcdb "github.com/ongruent/gruent/db/sqlc"
+	"github.com/ongruent/gruent/libs/engine/workers"
 	"github.com/ongruent/gruent/services/controller/internal/artifacts"
 	"github.com/ongruent/gruent/services/controller/internal/runtimes"
 )
@@ -65,7 +69,8 @@ func TestIntegration(t *testing.T) {
 	}
 
 	channels := &PostgresChannels{Queries: queries}
-	service := &Service{Channels: channels, Resolver: channels, Artifacts: store, Signer: testSigner(), Store: &PostgresStore{Pool: pool}}
+	database := &PostgresStore{Pool: pool}
+	service := &Service{Channels: channels, Resolver: channels, Artifacts: store, Signer: testSigner(), Store: database, Sessions: database, SessionPolicy: DefaultSessionPolicy()}
 
 	state, err := service.Publish(ctx, channelID, EnvironmentProduction)
 	if err != nil {
@@ -102,11 +107,14 @@ func TestIntegration(t *testing.T) {
 	service.Runtimes = fake
 	cpuMillis := 500
 	service.SandboxLimits.CPUMillis = &cpuMillis
-	sandbox, err := service.Publish(ctx, channelID, EnvironmentSandbox)
-	if err != nil {
+	if _, err := service.StartSandbox(ctx, channelID); !errors.Is(err, ErrNoVersion) {
+		t.Fatalf("expected ErrNoVersion, got %v", err)
+	}
+	if _, err := queries.CreateChannelVersion(ctx, sqlcdb.CreateChannelVersionParams{ChannelID: channelID, Digest: "d", StorageKey: "k", CreatedAt: time.Now(), CreatedBy: "test"}); err != nil {
 		t.Fatal(err)
 	}
-	if sandbox.ID == state.ID || sandbox.Environment != EnvironmentSandbox || sandbox.Worker != runtimes.WorkerName(sandbox.ID) || sandbox.CPUMillis != 500 {
+	sandbox := startSandbox(t, service, channelID)
+	if sandbox.ID == state.ID || sandbox.Environment != EnvironmentSandbox || !strings.HasPrefix(sandbox.Worker, "sandbox-") || sandbox.CPUMillis != 500 {
 		t.Fatalf("unexpected sandbox: %+v", sandbox)
 	}
 	// The database keeps deployments off workers of another environment.
@@ -114,7 +122,8 @@ func TestIntegration(t *testing.T) {
 	if _, err := service.Store.AssignWorker(ctx, state.ID, sandbox.Worker); !errors.As(err, &constraint) || constraint.Code != "23503" {
 		t.Fatalf("expected a foreign key violation, got %v", err)
 	}
-	if _, err := service.Unpublish(ctx, channelID, EnvironmentSandbox); err != nil {
+	testSessions(t, service, channelID, fake)
+	if sandbox, err = service.Status(ctx, channelID, EnvironmentSandbox); err != nil {
 		t.Fatal(err)
 	}
 	if production, err := service.Status(ctx, channelID, EnvironmentProduction); err != nil || !reflect.DeepEqual(production, observed) {
@@ -146,6 +155,86 @@ func TestIntegration(t *testing.T) {
 	}
 	if states, err := service.Store.List(ctx, channelID); err != nil || len(states) != 0 || workerCount() != 0 {
 		t.Fatalf("deployments or workers remain: %+v (%v)", states, err)
+	}
+}
+
+// testSessions runs the sessions of a channel whose first session is starting.
+func testSessions(t *testing.T, service *Service, channelID string, cluster *fakeRuntimes) {
+	ctx := context.Background()
+	latest := func() Session {
+		t.Helper()
+		session, err := service.Sandbox(ctx, channelID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+	reconcile := func() Session {
+		t.Helper()
+		if err := service.ReconcileSessions(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return latest()
+	}
+	report := func(session Session, status string) {
+		t.Helper()
+		data, _ := json.Marshal(workers.Observation{
+			Kind: workers.KindObservation, DeploymentID: session.DeploymentID, SessionID: session.ID, ChannelID: channelID, PlanVersion: session.PlanVersion, Status: status,
+		})
+		if _, err := service.HandleObservation(ctx, data); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	first := latest()
+	if first.ChannelVersion != 1 || first.Status != SessionStarting || first.ReadyAt != nil || first.Production.Plan == first.PlanVersion {
+		t.Fatalf("unexpected session %+v", first)
+	}
+	if _, err := service.StartSandbox(ctx, channelID); !errors.Is(err, ErrSandboxActive) {
+		t.Fatalf("expected ErrSandboxActive, got %v", err)
+	}
+	// The index stops a start that raced with another.
+	if _, err := service.Sessions.CreateSession(ctx, NewSession{DeploymentID: first.DeploymentID, ChannelVersion: 1, Sandbox: Prepared{ChannelID: channelID}, Policy: DefaultSessionPolicy()}); !errors.Is(err, ErrSandboxActive) {
+		t.Fatalf("expected ErrSandboxActive, got %v", err)
+	}
+	report(first, ObservedApplied)
+	first = reconcile()
+	if first.Status != SessionRunning || first.ReadyAt == nil || first.ExpiresAt.Sub(*first.ReadyAt) != 10*time.Minute {
+		t.Fatalf("unexpected session %+v", first)
+	}
+	if first, err := service.StopSandbox(ctx, channelID); err != nil || first.EndReason != EndReasonStopped || !latest().CleanedUp {
+		t.Fatalf("unexpected session %+v, %v", first, err)
+	}
+
+	service.SessionPolicy.Duration = time.Second
+	startSandbox(t, service, channelID)
+	second := latest()
+	report(first, ObservedStopped)
+	report(second, ObservedApplied)
+	if second = reconcile(); second.Status != SessionRunning {
+		t.Fatalf("unexpected session %+v", second)
+	}
+	time.Sleep(1100 * time.Millisecond)
+	cluster.removeErr = errors.New("unavailable")
+	if err := service.ReconcileSessions(ctx); err == nil || latest().EndReason != EndReasonExpired || latest().CleanedUp {
+		t.Fatalf("unexpected session %+v, %v", latest(), err)
+	}
+	cluster.removeErr = nil
+	if second = reconcile(); !second.CleanedUp || len(cluster.workers) != 0 {
+		t.Fatalf("the cleanup was not retried: %+v, %v", second, cluster.workers)
+	}
+
+	service.SessionPolicy = SessionPolicy{StartTimeout: time.Second}
+	startSandbox(t, service, channelID)
+	time.Sleep(1100 * time.Millisecond)
+	if third := reconcile(); third.Status != SessionFailed || third.FailureReason == "" || !third.CleanedUp {
+		t.Fatalf("unexpected session %+v", third)
+	}
+	// Deleting the channel's deployments ends an active session.
+	startSandbox(t, service, channelID)
+	report(latest(), ObservedApplied)
+	if fourth := latest(); fourth.Status != SessionRunning || fourth.ExpiresAt != nil {
+		t.Fatalf("unexpected session without a time limit %+v", fourth)
 	}
 }
 

@@ -23,6 +23,13 @@ WHERE channel_id = $1
 ORDER BY version DESC
 LIMIT 1;
 
+-- name: GetChannelDraft :one
+-- The channel with the number of its latest version, which is its draft, or 0 if none was recorded.
+SELECT sqlc.embed(c),
+  COALESCE((SELECT MAX(v.version) FROM app.channel_versions v WHERE v.channel_id = c.id), 0)::integer AS version
+FROM app.channels c
+WHERE c.id = $1;
+
 -- name: GetChannelVersion :one
 SELECT v.*, u.name AS created_by_name
 FROM app.channel_versions v

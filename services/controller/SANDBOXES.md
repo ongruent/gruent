@@ -1,6 +1,6 @@
 # Sandbox lifecycle and promotion contract
 
-How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Only separate deployments per environment, their routing, limits, and restricted access are implemented** (see [README.md](README.md#deployments-and-environments)); sessions and promotion are not.
+How a channel moves from draft to sandbox to production. This is the shared set of states and rules for the sandbox work. **Promotion is not implemented yet.** Everything else is, except the policy check; [README.md](README.md#sandbox-sessions) describes how.
 
 ```mermaid
 flowchart LR
@@ -44,7 +44,7 @@ stateDiagram-v2
 | `failed` | The worker failed to start, took too long to start, or stopped unexpectedly. The session records the reason. | No |
 
 - `ended` and `failed` are final. Testing again always creates a new session.
-- A channel has at most one session in `starting` or `running`. Starting another is rejected until that one is over.
+- A channel has at most one session in `starting` or `running`. Starting another is rejected until that one is over and its worker and route are removed.
 - Teardown is tracked separately from the state. A failed teardown is retried and doesn't change the session's outcome.
 - Promotion is not a session state. It changes the production deployment and leaves the session as it is.
 

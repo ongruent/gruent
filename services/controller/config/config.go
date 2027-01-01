@@ -86,6 +86,9 @@ type EnvConfig struct {
 	SandboxMaxConcurrentExecutions *int `env:"SANDBOX_MAX_CONCURRENT_EXECUTIONS"`
 	SandboxMaxQueuedExecutions     *int `env:"SANDBOX_MAX_QUEUED_EXECUTIONS"`
 	SandboxMaxTriggersPerMinute    *int `env:"SANDBOX_MAX_TRIGGERS_PER_MINUTE"`
+	// Time limits of sandbox sessions (see deployments.SessionPolicy). A session duration of 0 is no limit.
+	SandboxSessionSeconds      *int `env:"SANDBOX_SESSION_SECONDS"`
+	SandboxStartTimeoutSeconds *int `env:"SANDBOX_START_TIMEOUT_SECONDS"`
 
 	// NATS, for runtime observations and manual timer triggers
 	NatsURL string `env:"NATS_URL"`

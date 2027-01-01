@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	pb "github.com/ongruent/gruent/libs/protocols/controller"
 	"github.com/ongruent/gruent/services/controller/internal/compiler"
@@ -62,6 +63,7 @@ type fakeDeployments struct {
 	// environment receives the environment of the last call, if set.
 	environment *string
 	state       deployments.State
+	session     deployments.Session
 	result      *compiler.Result
 	err         error
 }
@@ -85,6 +87,18 @@ func (f fakeDeployments) Status(_ context.Context, _, environment string) (deplo
 		*f.environment = environment
 	}
 	return f.state, f.err
+}
+
+func (f fakeDeployments) StartSandbox(context.Context, string) (deployments.Session, error) {
+	return f.session, f.err
+}
+
+func (f fakeDeployments) StopSandbox(context.Context, string) (deployments.Session, error) {
+	return f.session, f.err
+}
+
+func (f fakeDeployments) Sandbox(context.Context, string) (deployments.Session, error) {
+	return f.session, f.err
 }
 
 func (f fakeDeployments) TriggerTimer(context.Context, string) (string, error) {
@@ -265,5 +279,38 @@ func TestInputTarget(t *testing.T) {
 	}
 	if _, err := server.InputTarget(context.Background(), &pb.InputTargetRequest{}); status.Code(err) != codes.InvalidArgument {
 		t.Fatalf("missing channel error = %v; want InvalidArgument", err)
+	}
+}
+
+func TestSandboxSessions(t *testing.T) {
+	ctx := context.Background()
+	ready := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	server := newControllerGRPC(fakeDeployments{session: deployments.Session{
+		ID: "s1", ChannelID: "c1", ChannelVersion: 3, Status: deployments.SessionFailed, FailureReason: "out of memory", StartedAt: ready, ReadyAt: &ready,
+	}})
+	started, err := server.StartSandbox(ctx, &pb.StartSandboxRequest{ChannelId: "c1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := started.GetSession()
+	if session.GetId() != "s1" || session.GetChannelVersion() != 3 || session.GetStatus() != "failed" || session.GetFailureReason() != "out of memory" ||
+		!session.GetReadyAt().AsTime().Equal(ready) || session.ExpiresAt != nil {
+		t.Fatalf("unexpected session %+v", session)
+	}
+	if _, err := server.StopSandbox(ctx, &pb.StopSandboxRequest{}); status.Code(err) != codes.InvalidArgument {
+		t.Fatalf("expected InvalidArgument without a channel, got %v", err)
+	}
+
+	never, err := newControllerGRPC(fakeDeployments{err: deployments.ErrNotFound}).GetSandbox(ctx, &pb.GetSandboxRequest{ChannelId: "c1"})
+	if err != nil || never.Session != nil {
+		t.Fatalf("expected no session, got %+v, %v", never, err)
+	}
+	for err, want := range map[error]codes.Code{
+		deployments.ErrSandboxActive: codes.AlreadyExists, deployments.ErrSandboxCleanup: codes.Unavailable,
+		deployments.ErrNoVersion: codes.FailedPrecondition, deployments.ErrSandboxUnavailable: codes.FailedPrecondition,
+	} {
+		if _, got := newControllerGRPC(fakeDeployments{err: err}).StartSandbox(ctx, &pb.StartSandboxRequest{ChannelId: "c1"}); status.Code(got) != want {
+			t.Errorf("%v: got %v, want %v", err, got, want)
+		}
 	}
 }

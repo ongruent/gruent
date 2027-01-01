@@ -18,6 +18,8 @@ data class Observation(
     val apiVersion: String = "gruent.io/v1",
     val kind: String = "RuntimeObservation",
     val deploymentId: String,
+    /** The session of a sandbox's worker. */
+    val sessionId: String? = null,
     val channelId: String,
     val planVersion: String,
     /** [APPLIED], [FAILED] or [STOPPED]. */
@@ -41,6 +43,7 @@ class ObservationReporter(
     private val deploymentId: String,
     private val channelId: String,
     private val planVersion: String,
+    private val sessionId: String? = null,
     private val clock: Clock = Clock.systemUTC(),
 ) {
     private val log = LoggerFactory.getLogger(ObservationReporter::class.java)
@@ -48,6 +51,7 @@ class ObservationReporter(
     fun report(status: String, message: String = "") {
         val observation = Observation(
             deploymentId = deploymentId,
+            sessionId = sessionId,
             channelId = channelId,
             planVersion = planVersion,
             status = status,
