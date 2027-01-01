@@ -1,6 +1,8 @@
 syntax = "proto3";
 package controller;
 
+import "google/protobuf/timestamp.proto";
+
 option go_package = "https://github.com/ongruent/gruent/libs/protocols/controller";
 
 // Requests that select a deployment take an environment. Leaving it unset selects production.
@@ -9,10 +11,21 @@ service ControllerService {
   // It does not deploy the channel: the observed state stays unknown until a runtime acknowledges
   // the version. Returns INVALID_ARGUMENT if the channel does not compile, and NOT_FOUND if it does
   // not exist. Compilation and upload failures are also recorded in the deployment state.
+  // Production only: a sandbox runs in a session (StartSandbox).
   rpc Publish (PublishRequest) returns (PublishResponse) {}
-  // Unpublish sets the desired state of the channel to unpublished.
+  // Unpublish sets the desired state of the channel to unpublished. Production only (see StopSandbox).
   rpc Unpublish (UnpublishRequest) returns (UnpublishResponse) {}
   rpc Status (StatusRequest) returns (StatusResponse) {}
+  // StartSandbox starts a session that runs the channel's draft in its sandbox. It returns once the worker
+  // is deployed, while the session is starting: poll GetSandbox until it is running. A session whose worker
+  // can't be deployed is returned as failed. Returns INVALID_ARGUMENT if the channel does not compile,
+  // ALREADY_EXISTS if a session is starting or running, and UNAVAILABLE while the last one is removed.
+  rpc StartSandbox (StartSandboxRequest) returns (StartSandboxResponse) {}
+  // StopSandbox ends the channel's session early. If its last session is already over, it returns that one.
+  // Returns FAILED_PRECONDITION if the channel never had a session.
+  rpc StopSandbox (StopSandboxRequest) returns (StopSandboxResponse) {}
+  // GetSandbox returns the channel's latest session.
+  rpc GetSandbox (GetSandboxRequest) returns (GetSandboxResponse) {}
   // TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
   // schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
   // Returns once the sandbox admitted the tick, or RESOURCE_EXHAUSTED with the reason if the sandbox is at
@@ -94,6 +107,52 @@ message UnpublishRequest {
 
 message UnpublishResponse {
   Deployment deployment = 1;
+}
+
+message StartSandboxRequest {
+  string channelId = 1;
+}
+
+message StartSandboxResponse {
+  SandboxSession session = 1;
+}
+
+message StopSandboxRequest {
+  string channelId = 1;
+}
+
+message StopSandboxResponse {
+  SandboxSession session = 1;
+}
+
+message GetSandboxRequest {
+  string channelId = 1;
+}
+
+message GetSandboxResponse {
+  // Unset if the channel never had a session.
+  SandboxSession session = 1;
+}
+
+// SandboxSession is one run of a channel version in the channel's sandbox.
+message SandboxSession {
+  string id = 1;
+  string channelId = 2;
+  string deploymentId = 3;
+  // The tested version of the channel.
+  int32 channelVersion = 4;
+  // "starting", "running", "ended" or "failed".
+  string status = 5;
+  // "stopped" or "expired" when status is "ended".
+  string endReason = 6;
+  // Why the session failed, for the user, when status is "failed".
+  string failureReason = 7;
+  google.protobuf.Timestamp startedAt = 8;
+  // When the worker was ready, which starts the countdown. Unset if it never was.
+  google.protobuf.Timestamp readyAt = 9;
+  // Unset until the worker is ready, and if sessions have no time limit.
+  google.protobuf.Timestamp expiresAt = 10;
+  google.protobuf.Timestamp endedAt = 11;
 }
 
 message TriggerTimerRequest {

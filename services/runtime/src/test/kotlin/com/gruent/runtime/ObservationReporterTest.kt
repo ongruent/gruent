@@ -21,9 +21,10 @@ class ObservationReporterTest {
       val bus = InMemoryMessageBus(scope)
       val received = CompletableDeferred<ByteArray>()
       bus.subscribe("gruent.v1.runtime.observations.d1", "test") { received.complete(it.data) }
-      ObservationReporter(bus, "d1", "c1", "sha256:1").report(Observation.APPLIED)
+      ObservationReporter(bus, "d1", "c1", "sha256:1", sessionId = "s1").report(Observation.APPLIED)
       val observation = Json.parseToJsonElement(withTimeout(5000) { received.await() }.decodeToString()).jsonObject
       assertEquals("d1", observation["deploymentId"]?.jsonPrimitive?.content)
+      assertEquals("s1", observation["sessionId"]?.jsonPrimitive?.content)
       assertEquals("c1", observation["channelId"]?.jsonPrimitive?.content)
     } finally {
       scope.cancel()

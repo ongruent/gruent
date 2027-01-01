@@ -17,13 +17,15 @@ const (
 	// EnvDeploymentEnvironment is the deployment's environment (production or sandbox), as opposed to
 	// EnvEnvironment, which is the platform's.
 	EnvDeploymentEnvironment = "GRUENT_DEPLOYMENT_ENVIRONMENT"
-	EnvChannelID             = "GRUENT_CHANNEL_ID"
-	EnvPlanKey               = "GRUENT_PLAN_KEY"
-	EnvPlanVersion           = "GRUENT_PLAN_VERSION"
-	EnvSigningKeyring        = "ARTIFACT_SIGNING_KEYRING"
-	EnvNATSURL               = "NATS_URL"
-	EnvOtelEndpoint          = "OTEL_COLLECTOR_ENDPOINT"
-	EnvEnvironment           = "ENVIRONMENT"
+	// EnvSessionID is the session that a sandbox's worker belongs to. Production workers don't have one.
+	EnvSessionID      = "GRUENT_SANDBOX_SESSION_ID"
+	EnvChannelID      = "GRUENT_CHANNEL_ID"
+	EnvPlanKey        = "GRUENT_PLAN_KEY"
+	EnvPlanVersion    = "GRUENT_PLAN_VERSION"
+	EnvSigningKeyring = "ARTIFACT_SIGNING_KEYRING"
+	EnvNATSURL        = "NATS_URL"
+	EnvOtelEndpoint   = "OTEL_COLLECTOR_ENDPOINT"
+	EnvEnvironment    = "ENVIRONMENT"
 
 	EnvStorageEndpoint        = "ARTIFACT_STORAGE_ENDPOINT"
 	EnvStorageBucket          = "ARTIFACT_STORAGE_BUCKET"
@@ -58,11 +60,13 @@ func ObservationSubject(deploymentID string) string {
 	return fmt.Sprintf("gruent.v1.runtime.observations.%s", deploymentID)
 }
 
-// Observation is a runtime worker's report about the plan version it serves.
+// Observation is a runtime worker's report about the plan version it serves. A sandbox's worker repeats
+// StatusApplied while it runs, because its session depends on the report and messages can be lost.
 type Observation struct {
 	APIVersion   string    `json:"apiVersion"`
 	Kind         string    `json:"kind"`
 	DeploymentID string    `json:"deploymentId"`
+	SessionID    string    `json:"sessionId,omitempty"`
 	ChannelID    string    `json:"channelId"`
 	PlanVersion  string    `json:"planVersion"`
 	Status       string    `json:"status"`

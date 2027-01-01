@@ -37,6 +37,7 @@ type Querier interface {
 	CreateOrganization(ctx context.Context, iD string, name string, createdBy string, updatedBy string) (AppOrganization, error)
 	CreateOrganizationMember(ctx context.Context, organizationID string, userID string, role AppOrganizationRole, organizationPermissionSetID string) (AppOrganizationMember, error)
 	CreatePermissionSet(ctx context.Context, arg CreatePermissionSetParams) (AppPermission, error)
+	CreateSandboxSession(ctx context.Context, arg CreateSandboxSessionParams) (AppSandboxSession, error)
 	CreateSession(ctx context.Context, sessionToken string, userID string, expires time.Time) (AppSession, error)
 	CreateSpace(ctx context.Context, iD string, organizationID string, name string, createdBy string, updatedBy string) (AppSpace, error)
 	CreateTag(ctx context.Context, iD string, name string, spaceID string, createdBy string, updatedBy string) (AppTag, error)
@@ -71,6 +72,8 @@ type Querier interface {
 	// Keeps a worker that still runs a deployment.
 	DeleteUnusedRuntimeWorker(ctx context.Context, id string) error
 	DeleteUser(ctx context.Context, id string) error
+	// Returns no row if the session has none of the given statuses anymore.
+	FinishSandboxSession(ctx context.Context, status string, endReason *string, failureReason *string, iD string, fromStatuses []string) (AppSandboxSession, error)
 	GetAccount(ctx context.Context, provider string, providerAccountID string) (AppAccount, error)
 	GetAccountsByUser(ctx context.Context, userID string) ([]AppAccount, error)
 	GetApiKey(ctx context.Context, id string) (AppApiKey, error)
@@ -81,15 +84,19 @@ type Querier interface {
 	GetChannel(ctx context.Context, id string) (AppChannel, error)
 	GetChannelDeployment(ctx context.Context, channelID string, environment string) (AppChannelDeployment, error)
 	GetChannelDeploymentByID(ctx context.Context, id string) (AppChannelDeployment, error)
+	// The channel with the number of its latest version, which is its draft, or 0 if none was recorded.
+	GetChannelDraft(ctx context.Context, id string) (GetChannelDraftRow, error)
 	GetChannelVersion(ctx context.Context, channelID string, version int32) (GetChannelVersionRow, error)
 	GetConnection(ctx context.Context, id string) (AppConnection, error)
 	GetDefaultOrganizationPermissionSet(ctx context.Context, organizationID string) (AppPermission, error)
 	GetLatestChannelVersion(ctx context.Context, channelID string) (AppChannelVersion, error)
+	GetLatestSandboxSession(ctx context.Context, channelID string) (AppSandboxSession, error)
 	GetModel(ctx context.Context, id string) (AppModel, error)
 	GetOrganization(ctx context.Context, id string) (AppOrganization, error)
 	GetOrganizationMember(ctx context.Context, organizationID string, userID string) (AppOrganizationMember, error)
 	GetPermissionSet(ctx context.Context, id string) (AppPermission, error)
 	GetRuntimeWorker(ctx context.Context, id string) (AppRuntimeWorker, error)
+	GetSandboxSession(ctx context.Context, id string) (AppSandboxSession, error)
 	GetSession(ctx context.Context, sessionToken string) (AppSession, error)
 	GetSessionWithUser(ctx context.Context, sessionToken string) (GetSessionWithUserRow, error)
 	GetSpace(ctx context.Context, id string) (AppSpace, error)
@@ -114,6 +121,8 @@ type Querier interface {
 	ListInternalConnections(ctx context.Context, spaceID string) ([]AppConnection, error)
 	ListModels(ctx context.Context, spaceID string) ([]AppModel, error)
 	ListModelsFiltered(ctx context.Context, spaceID string, column2 string, column3 []string, limit int32, offset int32) ([]AppModel, error)
+	// Sessions that are not over or not cleaned up, compared with the database's clock.
+	ListOpenSandboxSessions(ctx context.Context) ([]ListOpenSandboxSessionsRow, error)
 	ListOrganizationApiKeysPaginated(ctx context.Context, organizationID string, limit int32, offset int32) ([]AppApiKey, error)
 	ListOrganizationMembers(ctx context.Context, organizationID string) ([]ListOrganizationMembersRow, error)
 	ListOrganizationMembersWithFilter(ctx context.Context, organizationID string, column2 interface{}, limit int32, offset int32) ([]ListOrganizationMembersWithFilterRow, error)
@@ -131,6 +140,8 @@ type Querier interface {
 	ListUsers(ctx context.Context) ([]AppUser, error)
 	// Serializes writers that number the channel's versions. Use inside a transaction.
 	LockChannel(ctx context.Context, id string) (AppChannel, error)
+	// Returns no row if the session isn't over, is cleaned up, or is locked.
+	LockSandboxSessionForCleanup(ctx context.Context, lockSeconds int32, iD string) (AppSandboxSession, error)
 	MarkChannelVersionPublished(ctx context.Context, channelID string, version int32) error
 	PublishChannel(ctx context.Context, iD string, publishedBy *string) (AppChannel, error)
 	// Keeps the last prepared version and its artifacts as the desired version.
@@ -141,9 +152,14 @@ type Querier interface {
 	RemoveAppliedTagBySubject(ctx context.Context, tagID string, connectionID *string) error
 	// The no-op update makes the statement return the deployment if it exists.
 	ReserveChannelDeployment(ctx context.Context, channelID string, environment string, spaceID string) (AppChannelDeployment, error)
+	// Forgets what the last worker reported, before a new one is deployed.
+	ResetChannelDeploymentObserved(ctx context.Context, id string) (AppChannelDeployment, error)
 	SearchUsers(ctx context.Context, organizationID string, query *string) ([]AppUser, error)
 	SetChannelDeploymentUnpublished(ctx context.Context, channelID string, environment string) (AppChannelDeployment, error)
 	SetChannelDeploymentWorker(ctx context.Context, workerID *string, iD string) (AppChannelDeployment, error)
+	SetSandboxSessionCleanedUp(ctx context.Context, id string) error
+	SetSandboxSessionRunning(ctx context.Context, id string) (AppSandboxSession, error)
+	UnlockSandboxSession(ctx context.Context, id string) error
 	UnpublishChannel(ctx context.Context, id string) (AppChannel, error)
 	UpdateChannel(ctx context.Context, iD string, name string, config []byte, updatedBy string) (AppChannel, error)
 	UpdateChannelConfig(ctx context.Context, iD string, config []byte, updatedBy string) (AppChannel, error)

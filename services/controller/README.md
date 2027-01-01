@@ -88,7 +88,7 @@ An operator can limit sandbox deployments with these environment variables of th
 | `SANDBOX_MAX_QUEUED_EXECUTIONS` | 0–10000 | Caps `maxQueuedExecutions`. 0 turns the queue off. |
 | `SANDBOX_MAX_TRIGGERS_PER_MINUTE` | 1–100000 | Executions that triggers can start in any 60 seconds. |
 
-Caps lower a channel's own setting if it is higher, and never raise it. The compiler applies the limits to sandbox plans only, so they never change a production plan or its version. A sandbox gets changed limits the next time it is published.
+Caps lower a channel's own setting if it is higher, and never raise it. The compiler applies the limits to sandbox plans only, so they never change a production plan or its version. A sandbox gets changed limits the next time it is started.
 
 The sandbox's worker enforces the trigger rate, because HTTP requests and manual timer triggers both reach it, from any number of API processes. Triggers that are refused don't count towards the rate, and the count starts over when the worker restarts. An HTTP trigger beyond a limit gets `429` with the reason, and with `Retry-After` for the trigger rate. `TriggerTimer` waits until the worker admits the trigger and returns `RESOURCE_EXHAUSTED` with the reason.
 
@@ -141,19 +141,37 @@ Uploading artifacts is not a deployment. The observed state (`observed_status`) 
 
 ## Deployments and environments
 
-A channel has at most one deployment in each environment, `production` and `sandbox`. Each has its own ID, desired and observed state (`app.channel_deployments`) and worker, so starting, stopping or losing one doesn't change the other. `Publish`, `Unpublish` and `Status` take an `environment`, which is production if it is unset. `DeleteDeployments` removes both, and the API calls it before it deletes a channel or space.
+A channel has at most one deployment in each environment, `production` and `sandbox`. Each has its own ID, desired and observed state (`app.channel_deployments`) and worker, so starting, stopping or losing one doesn't change the other. `Status` takes an `environment`, which is production if it is unset. `Publish` and `Unpublish` only accept production, because a sandbox runs in a [session](#sandbox-sessions). `DeleteDeployments` removes both, and the API calls it before it deletes a channel or space.
 
 Workers are recorded in `app.runtime_workers`, apart from the deployments that reference them. A worker belongs to one environment, and a foreign key prevents it from running deployments of the other. Every deployment has its own worker today; the separate record lets production deployments share workers later.
 
 ## Sandboxes and promotion
 
-[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. Separate deployments and their routing exist so far, so a sandbox can run next to production without either receiving the other's triggers. The HTTP API doesn't expose starting sandboxes or triggering their timers yet; sessions and restricted secret and network access come first.
+[SANDBOXES.md](SANDBOXES.md) defines how a channel will move from draft to sandbox to production. A sandbox can run next to production without either receiving the other's triggers. Promotion is not implemented yet, and the HTTP API doesn't expose sandboxes yet.
+
+## Sandbox sessions
+
+`StartSandbox`, `StopSandbox` and `GetSandbox` (gRPC) manage a channel's sandbox session (`app.sandbox_sessions`, `internal/deployments/sessions.go`). Sessions need a cluster and `NATS_URL`.
+
+- **Start** compiles and stores the sandbox plan and the production plan from the same inputs, records the session with the channel version it tests, and deploys the worker. A draft that doesn't compile creates no session.
+- **The countdown** starts when the worker reports `applied`. Sandbox workers repeat that report, so it isn't lost if no controller is running. Reports carry the session ID, and those of earlier sessions are ignored.
+- **Every 5 seconds** the controller ends expired sessions, fails sessions whose worker exited, disappeared or didn't get ready in time, and removes the worker and route of sessions that are over. A session can therefore run a few seconds longer than its limit. The first check runs on startup, and failed removals are retried at every check.
+- **Executions, plans and the session itself are kept.**
+
+Several controllers can run at once: changes are conditional, and a session is locked while one of them deploys or removes its worker.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SANDBOX_SESSION_SECONDS` | 600 | How long a session runs once its worker is ready, up to 604800 (7 days). 0 turns the limit off. |
+| `SANDBOX_START_TIMEOUT_SECONDS` | 300 | How long a worker may take to get ready, 1–3600. |
+
+Changes apply to new sessions. An invalid value stops the controller from starting.
 
 ## Sandbox access
 
 By default a sandbox worker has the same access as a production worker. Two settings restrict it. Both apply when a sandbox is deployed, before its worker, and neither changes production workers. A cloud release of sandboxes needs both.
 
-**Secrets.** With `RUNTIME_SANDBOX_VAULT_ROLE`, each sandbox gets a Vault token that can only read its own space's secrets (the `deployment-<deployment ID>-vault` Secret), instead of the shared `runtime-vault` login. A space's secrets are one Vault entry, so access can't be limited to single secrets. The controller creates tokens with its own login (`CONTROLLER_VAULT_USERNAME`, `CONTROLLER_VAULT_PASSWORD`, and `VAULT_ADDRESS` if it differs from `RUNTIME_VAULT_ADDRESS`), which only needs `update` on `auth/token/create/<role>`. The role allows any entity alias and one policy, which is templated on the alias, the space ID:
+**Secrets.** With `RUNTIME_SANDBOX_VAULT_ROLE`, each sandbox gets a Vault token that can only read its own space's secrets (the `sandbox-<session ID>-vault` Secret), instead of the shared `runtime-vault` login. A space's secrets are one Vault entry, so access can't be limited to single secrets. The controller creates tokens with its own login (`CONTROLLER_VAULT_USERNAME`, `CONTROLLER_VAULT_PASSWORD`, and `VAULT_ADDRESS` if it differs from `RUNTIME_VAULT_ADDRESS`), which only needs `update` on `auth/token/create/<role>`. The role allows any entity alias and one policy, which is templated on the alias, the space ID:
 
 ```hcl
 path "kv/spaces/{{identity.entity.aliases.<accessor of the token auth method>.name}}" {
@@ -161,7 +179,7 @@ path "kv/spaces/{{identity.entity.aliases.<accessor of the token auth method>.na
 }
 ```
 
-See `deploy/platform/local/build/vault/config/entrypoint.sh` for the full setup, which local development uses. The role sets how long tokens are valid (1 hour locally). Workers read secrets when they start, so a sandbox that restarts after that fails to read them until it is published again. Removing a sandbox deletes its Secret; the token itself expires.
+See `deploy/platform/local/build/vault/config/entrypoint.sh` for the full setup, which local development uses. The role sets how long tokens are valid (1 hour locally). Workers read secrets when they start and sandboxes never restart, so a longer session isn't affected. Removing a sandbox deletes its Secret; the token itself expires.
 
 **Network.** With `RUNTIME_SANDBOX_NETWORK_POLICY=true`, the controller applies the `runtime-sandbox` NetworkPolicy, which selects every sandbox worker. Nothing can connect to a sandbox. A sandbox can connect to cluster DNS and the public internet, but not to private, link-local or carrier-grade NAT ranges, which contain other workers, internal services and cloud metadata endpoints.
 
@@ -174,7 +192,7 @@ The cluster's network plugin must enforce NetworkPolicies; Kubernetes accepts th
 
 ## Runtime workers
 
-After recording the desired version and its route entry, `Publish` applies the deployment's runtime worker (`internal/runtimes`): a `deployment-<deployment ID>` Kubernetes Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead, and a CPU limit if the plan has one) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
+After recording the desired version and its route entry, `Publish` applies the deployment's runtime worker (`internal/runtimes`): a `deployment-<deployment ID>` Kubernetes Deployment (one replica, `Recreate`, memory = `memoryMiB` + 256 MiB overhead, and a CPU limit if the plan has one) in `RUNTIME_NAMESPACE`, configured with the plan's storage key and version (`libs/engine/workers`), and a `runtime-artifact-storage` Secret. `Unpublish` deletes the Deployment. A sandbox session's worker is a Pod instead, `sandbox-<session ID>`, which Kubernetes never restarts. The controller needs permission to create, patch, get and delete Pods for it. The controller talks to the Kubernetes API with server-side apply, using `KUBECONFIG` or its in-cluster service account; without either, it only prepares artifacts. A deploy failure is returned as a `DeployError` and publishing again retries it.
 
 Workers report `applied`, `failed` and `stopped` on `gruent.v1.runtime.observations.<deployment ID>`. The controller subscribes when `NATS_URL` is set and records them with `RecordObserved`, ignoring `stopped` reports for versions that are no longer desired. See `services/runtime/README.md` for the worker side, decisions and limitations.
 

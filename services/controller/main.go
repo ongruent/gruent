@@ -37,15 +37,23 @@ func main() {
 		panic(fmt.Errorf("invalid sandbox limits: %v", err))
 	}
 
+	sessionPolicy := sandboxSessionPolicy()
+	if err := sessionPolicy.Validate(); err != nil {
+		panic(fmt.Errorf("invalid sandbox time limits: %v", err))
+	}
+
 	channels := &deployments.PostgresChannels{Queries: sqlcService.Queries}
+	store := &deployments.PostgresStore{Pool: sqlcService.Pool}
 	service := &deployments.Service{
 		Channels:  channels,
 		Resolver:  channels,
 		Artifacts: artifactstore.Store,
 		Signer:    artifactstore.Signer,
-		Store:     &deployments.PostgresStore{Pool: sqlcService.Pool},
+		Store:     store,
+		Sessions:  store,
 
 		SandboxLimits: limits,
+		SessionPolicy: sessionPolicy,
 	}
 
 	service.Runtimes = runtimeDeployer()
@@ -57,12 +65,31 @@ func main() {
 		defer connection.Close()
 		service.Requester = natsRequester{connection}
 	} else {
-		fmt.Println("NATS_URL is not set: runtime observations are not recorded and sandbox timers can't be triggered")
+		fmt.Println("NATS_URL is not set: runtime observations are not recorded and sandboxes can't run")
+	}
+	if service.Runtimes != nil {
+		// Started after the subscription, so that a sandbox that just got ready isn't failed for being late.
+		go service.RunSessions(context.Background(), sessionInterval)
 	}
 
 	server := api.New(service)
 	fmt.Printf("Starting controller server on port %d...\n", config.EnvConf.ControllerServerPort)
 	server.Listen(config.EnvConf.ControllerServerPort)
+}
+
+// sessionInterval is how often sandbox sessions are checked, and so how late they can expire.
+const sessionInterval = 5 * time.Second
+
+// sandboxSessionPolicy returns the configured time limits of sandbox sessions.
+func sandboxSessionPolicy() deployments.SessionPolicy {
+	policy := deployments.DefaultSessionPolicy()
+	if seconds := config.EnvConf.SandboxSessionSeconds; seconds != nil {
+		policy.Duration = time.Duration(*seconds) * time.Second
+	}
+	if seconds := config.EnvConf.SandboxStartTimeoutSeconds; seconds != nil {
+		policy.StartTimeout = time.Duration(*seconds) * time.Second
+	}
+	return policy
 }
 
 // sandboxLimits returns the configured limits of sandbox deployments.

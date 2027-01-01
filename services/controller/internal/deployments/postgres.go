@@ -34,8 +34,15 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 		return State{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-	queries := sqlcdb.New(tx)
+	state, err := recordPrepared(ctx, sqlcdb.New(tx), prepared)
+	if err != nil {
+		return State{}, err
+	}
+	return state, tx.Commit(ctx)
+}
 
+// recordArtifacts records uploaded artifacts.
+func recordArtifacts(ctx context.Context, queries *sqlcdb.Queries, prepared Prepared) error {
 	for _, reference := range prepared.Artifacts {
 		err := queries.UpsertChannelArtifact(ctx, sqlcdb.UpsertChannelArtifactParams{
 			ChannelID:    prepared.ChannelID,
@@ -47,8 +54,16 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 			SizeBytes:    reference.SizeBytes,
 		})
 		if err != nil {
-			return State{}, fmt.Errorf("record artifact %s: %w", reference.Key, err)
+			return fmt.Errorf("record artifact %s: %w", reference.Key, err)
 		}
+	}
+	return nil
+}
+
+// recordPrepared records the artifacts and makes the plan the desired version. It runs in a transaction.
+func recordPrepared(ctx context.Context, queries *sqlcdb.Queries, prepared Prepared) (State, error) {
+	if err := recordArtifacts(ctx, queries, prepared); err != nil {
+		return State{}, err
 	}
 	planRef := prepared.artifact(plan.ArtifactPlan)
 	bundle := prepared.artifact(plan.ArtifactDependencyBundle)
@@ -75,11 +90,7 @@ func (s *PostgresStore) RecordPrepared(ctx context.Context, prepared Prepared) (
 	if err != nil {
 		return State{}, fmt.Errorf("record desired state: %w", err)
 	}
-	state, err := loadState(ctx, queries, row)
-	if err != nil {
-		return State{}, err
-	}
-	return state, tx.Commit(ctx)
+	return loadState(ctx, queries, row)
 }
 
 // RecordFailure implements Store.
@@ -151,6 +162,12 @@ func (s *PostgresStore) AssignWorker(ctx context.Context, deploymentID, worker s
 	row, err := queries.SetChannelDeploymentWorker(ctx, &assigned.ID, deploymentID)
 	if err != nil {
 		return State{}, err
+	}
+	// Every sandbox session has a worker of its own, so the last one's isn't used anymore.
+	if deployment.WorkerID != nil && *deployment.WorkerID != assigned.ID {
+		if err := queries.DeleteUnusedRuntimeWorker(ctx, *deployment.WorkerID); err != nil {
+			return State{}, err
+		}
 	}
 	state := stateFromRow(row)
 	state.Worker = assigned.Name
@@ -268,6 +285,23 @@ func (p *PostgresChannels) Channel(ctx context.Context, channelID string) (compi
 	if err != nil {
 		return compiler.Input{}, fmt.Errorf("get channel: %w", err)
 	}
+	return p.input(ctx, channel)
+}
+
+// Draft implements ChannelSource.
+func (p *PostgresChannels) Draft(ctx context.Context, channelID string) (Draft, error) {
+	draft, err := p.Queries.GetChannelDraft(ctx, channelID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Draft{}, ErrNotFound
+	}
+	if err != nil {
+		return Draft{}, fmt.Errorf("get channel draft: %w", err)
+	}
+	input, err := p.input(ctx, draft.AppChannel)
+	return Draft{Input: input, Version: int(draft.Version)}, err
+}
+
+func (p *PostgresChannels) input(ctx context.Context, channel sqlcdb.AppChannel) (compiler.Input, error) {
 	space, err := p.Queries.GetSpace(ctx, channel.SpaceID)
 	if err != nil {
 		return compiler.Input{}, fmt.Errorf("get space %s: %w", channel.SpaceID, err)

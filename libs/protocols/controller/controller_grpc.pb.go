@@ -26,10 +26,21 @@ type ControllerServiceClient interface {
 	// It does not deploy the channel: the observed state stays unknown until a runtime acknowledges
 	// the version. Returns INVALID_ARGUMENT if the channel does not compile, and NOT_FOUND if it does
 	// not exist. Compilation and upload failures are also recorded in the deployment state.
+	// Production only: a sandbox runs in a session (StartSandbox).
 	Publish(ctx context.Context, in *PublishRequest, opts ...grpc.CallOption) (*PublishResponse, error)
-	// Unpublish sets the desired state of the channel to unpublished.
+	// Unpublish sets the desired state of the channel to unpublished. Production only (see StopSandbox).
 	Unpublish(ctx context.Context, in *UnpublishRequest, opts ...grpc.CallOption) (*UnpublishResponse, error)
 	Status(ctx context.Context, in *StatusRequest, opts ...grpc.CallOption) (*StatusResponse, error)
+	// StartSandbox starts a session that runs the channel's draft in its sandbox. It returns once the worker
+	// is deployed, while the session is starting: poll GetSandbox until it is running. A session whose worker
+	// can't be deployed is returned as failed. Returns INVALID_ARGUMENT if the channel does not compile,
+	// ALREADY_EXISTS if a session is starting or running, and UNAVAILABLE while the last one is removed.
+	StartSandbox(ctx context.Context, in *StartSandboxRequest, opts ...grpc.CallOption) (*StartSandboxResponse, error)
+	// StopSandbox ends the channel's session early. If its last session is already over, it returns that one.
+	// Returns FAILED_PRECONDITION if the channel never had a session.
+	StopSandbox(ctx context.Context, in *StopSandboxRequest, opts ...grpc.CallOption) (*StopSandboxResponse, error)
+	// GetSandbox returns the channel's latest session.
+	GetSandbox(ctx context.Context, in *GetSandboxRequest, opts ...grpc.CallOption) (*GetSandboxResponse, error)
 	// TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
 	// schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
 	// Returns once the sandbox admitted the tick, or RESOURCE_EXHAUSTED with the reason if the sandbox is at
@@ -85,6 +96,33 @@ func (c *controllerServiceClient) Status(ctx context.Context, in *StatusRequest,
 	return out, nil
 }
 
+func (c *controllerServiceClient) StartSandbox(ctx context.Context, in *StartSandboxRequest, opts ...grpc.CallOption) (*StartSandboxResponse, error) {
+	out := new(StartSandboxResponse)
+	err := c.cc.Invoke(ctx, "/controller.ControllerService/StartSandbox", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controllerServiceClient) StopSandbox(ctx context.Context, in *StopSandboxRequest, opts ...grpc.CallOption) (*StopSandboxResponse, error) {
+	out := new(StopSandboxResponse)
+	err := c.cc.Invoke(ctx, "/controller.ControllerService/StopSandbox", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *controllerServiceClient) GetSandbox(ctx context.Context, in *GetSandboxRequest, opts ...grpc.CallOption) (*GetSandboxResponse, error) {
+	out := new(GetSandboxResponse)
+	err := c.cc.Invoke(ctx, "/controller.ControllerService/GetSandbox", in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *controllerServiceClient) TriggerTimer(ctx context.Context, in *TriggerTimerRequest, opts ...grpc.CallOption) (*TriggerTimerResponse, error) {
 	out := new(TriggerTimerResponse)
 	err := c.cc.Invoke(ctx, "/controller.ControllerService/TriggerTimer", in, out, opts...)
@@ -129,10 +167,21 @@ type ControllerServiceServer interface {
 	// It does not deploy the channel: the observed state stays unknown until a runtime acknowledges
 	// the version. Returns INVALID_ARGUMENT if the channel does not compile, and NOT_FOUND if it does
 	// not exist. Compilation and upload failures are also recorded in the deployment state.
+	// Production only: a sandbox runs in a session (StartSandbox).
 	Publish(context.Context, *PublishRequest) (*PublishResponse, error)
-	// Unpublish sets the desired state of the channel to unpublished.
+	// Unpublish sets the desired state of the channel to unpublished. Production only (see StopSandbox).
 	Unpublish(context.Context, *UnpublishRequest) (*UnpublishResponse, error)
 	Status(context.Context, *StatusRequest) (*StatusResponse, error)
+	// StartSandbox starts a session that runs the channel's draft in its sandbox. It returns once the worker
+	// is deployed, while the session is starting: poll GetSandbox until it is running. A session whose worker
+	// can't be deployed is returned as failed. Returns INVALID_ARGUMENT if the channel does not compile,
+	// ALREADY_EXISTS if a session is starting or running, and UNAVAILABLE while the last one is removed.
+	StartSandbox(context.Context, *StartSandboxRequest) (*StartSandboxResponse, error)
+	// StopSandbox ends the channel's session early. If its last session is already over, it returns that one.
+	// Returns FAILED_PRECONDITION if the channel never had a session.
+	StopSandbox(context.Context, *StopSandboxRequest) (*StopSandboxResponse, error)
+	// GetSandbox returns the channel's latest session.
+	GetSandbox(context.Context, *GetSandboxRequest) (*GetSandboxResponse, error)
 	// TriggerTimer fires the timer of the channel's sandbox once. Sandboxes don't follow their timers'
 	// schedules. Returns FAILED_PRECONDITION if the sandbox is not running or its source is not a timer.
 	// Returns once the sandbox admitted the tick, or RESOURCE_EXHAUSTED with the reason if the sandbox is at
@@ -166,6 +215,15 @@ func (UnimplementedControllerServiceServer) Unpublish(context.Context, *Unpublis
 }
 func (UnimplementedControllerServiceServer) Status(context.Context, *StatusRequest) (*StatusResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Status not implemented")
+}
+func (UnimplementedControllerServiceServer) StartSandbox(context.Context, *StartSandboxRequest) (*StartSandboxResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StartSandbox not implemented")
+}
+func (UnimplementedControllerServiceServer) StopSandbox(context.Context, *StopSandboxRequest) (*StopSandboxResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method StopSandbox not implemented")
+}
+func (UnimplementedControllerServiceServer) GetSandbox(context.Context, *GetSandboxRequest) (*GetSandboxResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method GetSandbox not implemented")
 }
 func (UnimplementedControllerServiceServer) TriggerTimer(context.Context, *TriggerTimerRequest) (*TriggerTimerResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method TriggerTimer not implemented")
@@ -242,6 +300,60 @@ func _ControllerService_Status_Handler(srv interface{}, ctx context.Context, dec
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(ControllerServiceServer).Status(ctx, req.(*StatusRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControllerService_StartSandbox_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StartSandboxRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServiceServer).StartSandbox(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.ControllerService/StartSandbox",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServiceServer).StartSandbox(ctx, req.(*StartSandboxRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControllerService_StopSandbox_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(StopSandboxRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServiceServer).StopSandbox(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.ControllerService/StopSandbox",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServiceServer).StopSandbox(ctx, req.(*StopSandboxRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _ControllerService_GetSandbox_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GetSandboxRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ControllerServiceServer).GetSandbox(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: "/controller.ControllerService/GetSandbox",
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ControllerServiceServer).GetSandbox(ctx, req.(*GetSandboxRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -336,6 +448,18 @@ var ControllerService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Status",
 			Handler:    _ControllerService_Status_Handler,
+		},
+		{
+			MethodName: "StartSandbox",
+			Handler:    _ControllerService_StartSandbox_Handler,
+		},
+		{
+			MethodName: "StopSandbox",
+			Handler:    _ControllerService_StopSandbox_Handler,
+		},
+		{
+			MethodName: "GetSandbox",
+			Handler:    _ControllerService_GetSandbox_Handler,
 		},
 		{
 			MethodName: "TriggerTimer",

@@ -40,6 +40,7 @@ data class RuntimeConfig(
   companion object {
     const val DEPLOYMENT_ID = "GRUENT_DEPLOYMENT_ID"
     const val DEPLOYMENT_ENVIRONMENT = "GRUENT_DEPLOYMENT_ENVIRONMENT"
+    const val SESSION_ID = "GRUENT_SANDBOX_SESSION_ID"
     const val CHANNEL_ID = "GRUENT_CHANNEL_ID"
     const val PLAN_KEY = "GRUENT_PLAN_KEY"
     const val PLAN_VERSION = "GRUENT_PLAN_VERSION"
@@ -84,7 +85,7 @@ data class RuntimeConfig(
         Vault(URI(if (address.contains("://")) address else "http://$address"), auth)
       }
       return RuntimeConfig(
-        deployment = Deployment(required(DEPLOYMENT_ID), required(DEPLOYMENT_ENVIRONMENT)),
+        deployment = Deployment(required(DEPLOYMENT_ID), required(DEPLOYMENT_ENVIRONMENT), optional(SESSION_ID)),
         channelId = required(CHANNEL_ID),
         planKey = required(PLAN_KEY),
         planVersion = required(PLAN_VERSION),

@@ -341,6 +341,28 @@ type AppRuntimeWorker struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
+type AppSandboxSession struct {
+	ID                                string             `json:"id"`
+	DeploymentID                      string             `json:"deployment_id"`
+	ChannelID                         string             `json:"channel_id"`
+	ChannelVersion                    int32              `json:"channel_version"`
+	PlanVersion                       string             `json:"plan_version"`
+	ProductionPlanVersion             string             `json:"production_plan_version"`
+	ProductionDependencyBundleVersion string             `json:"production_dependency_bundle_version"`
+	ProductionRoutingVersion          string             `json:"production_routing_version"`
+	Status                            string             `json:"status"`
+	EndReason                         *string            `json:"end_reason"`
+	FailureReason                     *string            `json:"failure_reason"`
+	DurationSeconds                   *int32             `json:"duration_seconds"`
+	StartedAt                         time.Time          `json:"started_at"`
+	StartDeadline                     time.Time          `json:"start_deadline"`
+	ReadyAt                           pgtype.Timestamptz `json:"ready_at"`
+	ExpiresAt                         pgtype.Timestamptz `json:"expires_at"`
+	EndedAt                           pgtype.Timestamptz `json:"ended_at"`
+	LockedUntil                       time.Time          `json:"locked_until"`
+	CleanedUpAt                       pgtype.Timestamptz `json:"cleaned_up_at"`
+}
+
 type AppSession struct {
 	ID           string    `json:"id"`
 	SessionToken string    `json:"session_token"`

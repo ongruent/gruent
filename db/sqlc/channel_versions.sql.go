@@ -70,6 +70,38 @@ func (q *Queries) CreateChannelVersion(ctx context.Context, arg CreateChannelVer
 	return i, err
 }
 
+const getChannelDraft = `-- name: GetChannelDraft :one
+SELECT c.id, c.name, c.space_id, c.config, c.created_at, c.created_by, c.updated_at, c.updated_by, c.published_at, c.published_by,
+  COALESCE((SELECT MAX(v.version) FROM app.channel_versions v WHERE v.channel_id = c.id), 0)::integer AS version
+FROM app.channels c
+WHERE c.id = $1
+`
+
+type GetChannelDraftRow struct {
+	AppChannel AppChannel `json:"app_channel"`
+	Version    int32      `json:"version"`
+}
+
+// The channel with the number of its latest version, which is its draft, or 0 if none was recorded.
+func (q *Queries) GetChannelDraft(ctx context.Context, id string) (GetChannelDraftRow, error) {
+	row := q.db.QueryRow(ctx, getChannelDraft, id)
+	var i GetChannelDraftRow
+	err := row.Scan(
+		&i.AppChannel.ID,
+		&i.AppChannel.Name,
+		&i.AppChannel.SpaceID,
+		&i.AppChannel.Config,
+		&i.AppChannel.CreatedAt,
+		&i.AppChannel.CreatedBy,
+		&i.AppChannel.UpdatedAt,
+		&i.AppChannel.UpdatedBy,
+		&i.AppChannel.PublishedAt,
+		&i.AppChannel.PublishedBy,
+		&i.Version,
+	)
+	return i, err
+}
+
 const getChannelVersion = `-- name: GetChannelVersion :one
 SELECT v.channel_id, v.version, v.digest, v.storage_key, v.size_bytes, v.created_at, v.created_by, v.published_at, u.name AS created_by_name
 FROM app.channel_versions v

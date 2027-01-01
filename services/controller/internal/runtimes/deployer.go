@@ -1,7 +1,8 @@
 // Package runtimes deploys runtime workers to Kubernetes.
 //
-// Every deployment of a channel (its production or its sandbox) gets a dedicated worker: a Kubernetes
-// Deployment named deployment-<deployment ID> in the runtime namespace, with one replica. The worker's environment names the plan's storage key and version (see
+// Every production deployment gets a dedicated worker: a Kubernetes
+// Deployment named deployment-<deployment ID> in the runtime namespace, with one replica. Every sandbox
+// session gets a Pod of its own instead, named sandbox-<session ID>, which is never restarted. The worker's environment names the plan's storage key and version (see
 // libs/engine/workers); everything else it needs comes from the plan. Publishing a new version changes the
 // pod template, and the Recreate strategy stops the old worker before the new one starts, which is the
 // plan's "replace" publish strategy: the old worker drains its in-flight executions within the
@@ -29,6 +30,7 @@ const (
 	LabelComponent   = "app.kubernetes.io/component"
 	LabelManagedBy   = "app.kubernetes.io/managed-by"
 	LabelDeployment  = "gruent.io/deployment-id"
+	LabelSession     = "gruent.io/session-id"
 	LabelEnvironment = "gruent.io/environment"
 	LabelChannel     = "gruent.io/channel-id"
 	LabelSpace       = "gruent.io/space-id"
@@ -83,15 +85,17 @@ type Config struct {
 
 // Worker is what the controller deploys for a deployment.
 type Worker struct {
-	// Name is the name of the worker's Kubernetes Deployment (see WorkerName).
+	// Name is the name of the worker's Kubernetes object (see WorkerName and SandboxWorkerName).
 	Name         string
 	DeploymentID string
-	Environment  string
-	ChannelID    string
-	SpaceID      string
-	PlanVersion  string
-	PlanKey      string
-	MemoryMiB    int
+	// SessionID is the session that a sandbox's worker belongs to.
+	SessionID   string
+	Environment string
+	ChannelID   string
+	SpaceID     string
+	PlanVersion string
+	PlanKey     string
+	MemoryMiB   int
 	// CPUMillis is the worker's CPU limit in thousandths of a core. Zero means no limit.
 	CPUMillis int
 }
@@ -122,7 +126,11 @@ func (d *Deployer) Deploy(ctx context.Context, worker Worker) error {
 			return fmt.Errorf("apply vault secret: %w", err)
 		}
 	}
-	if err := d.Kube.Apply(ctx, fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", namespace, worker.Name), d.deployment(worker)); err != nil {
+	object := d.deployment(worker)
+	if isSandbox(worker) {
+		object = d.sandboxPod(worker)
+	}
+	if err := d.Kube.Apply(ctx, workerPath(namespace, worker.Name), object); err != nil {
 		return fmt.Errorf("apply runtime worker: %w", err)
 	}
 	return nil
@@ -130,11 +138,17 @@ func (d *Deployer) Deploy(ctx context.Context, worker Worker) error {
 
 // Remove deletes a worker by name. A missing worker is not an error.
 func (d *Deployer) Remove(ctx context.Context, name string) error {
-	path := fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", d.Config.Namespace, name)
-	if err := d.Kube.Delete(ctx, path); err != nil {
+	if err := d.Kube.Delete(ctx, workerPath(d.Config.Namespace, name)); err != nil {
 		return fmt.Errorf("delete runtime worker: %w", err)
 	}
 	return d.removeVaultToken(ctx, name)
+}
+
+func workerPath(namespace, name string) string {
+	if isSandboxWorkerName(name) {
+		return fmt.Sprintf("/api/v1/namespaces/%s/pods/%s", namespace, name)
+	}
+	return fmt.Sprintf("/apis/apps/v1/namespaces/%s/deployments/%s", namespace, name)
 }
 
 type object = map[string]any
@@ -173,7 +187,8 @@ func (d *Deployer) vaultSecret() object {
 	}
 }
 
-func (d *Deployer) deployment(worker Worker) object {
+// podMetadata returns the labels and annotations of a worker's pod.
+func podMetadata(worker Worker) object {
 	labels := object{
 		LabelComponent:   ComponentName,
 		LabelManagedBy:   FieldManager,
@@ -182,6 +197,16 @@ func (d *Deployer) deployment(worker Worker) object {
 		LabelChannel:     worker.ChannelID,
 		LabelSpace:       worker.SpaceID,
 	}
+	if worker.SessionID != "" {
+		labels[LabelSession] = worker.SessionID
+	}
+	return object{
+		"labels":      labels,
+		"annotations": object{AnnotationPlanVersion: worker.PlanVersion},
+	}
+}
+
+func (d *Deployer) podSpec(worker Worker) object {
 	value := func(name, value string) object { return object{"name": name, "value": value} }
 	fromSecret := func(name string) object {
 		return object{"name": name, "valueFrom": object{"secretKeyRef": object{"name": StorageSecretName, "key": name}}}
@@ -206,6 +231,9 @@ func (d *Deployer) deployment(worker Worker) object {
 		value(workers.EnvOtelEndpoint, d.Config.OtelEndpoint),
 		value(workers.EnvEnvironment, d.Config.Environment),
 	}
+	if worker.SessionID != "" {
+		env = append(env, value(workers.EnvSessionID, worker.SessionID))
+	}
 	if d.usesSpaceToken(worker) {
 		env = append(env,
 			value(workers.EnvVaultAddress, d.Config.Vault.Address),
@@ -227,15 +255,31 @@ func (d *Deployer) deployment(worker Worker) object {
 		pullPolicy = "IfNotPresent"
 	}
 	return object{
+		"terminationGracePeriodSeconds": d.Config.TerminationGraceSeconds,
+		"automountServiceAccountToken":  false,
+		"containers": []object{{
+			"name":            "runtime",
+			"image":           d.Config.Image,
+			"imagePullPolicy": pullPolicy,
+			"env":             env,
+			"resources": object{
+				"requests": resources,
+				"limits":   resources,
+			},
+		}},
+	}
+}
+
+func (d *Deployer) deployment(worker Worker) object {
+	metadata := podMetadata(worker)
+	return object{
 		"apiVersion": "apps/v1",
 		"kind":       "Deployment",
 		"metadata": object{
-			"name":      worker.Name,
-			"namespace": d.Config.Namespace,
-			"labels":    labels,
-			"annotations": object{
-				AnnotationPlanVersion: worker.PlanVersion,
-			},
+			"name":        worker.Name,
+			"namespace":   d.Config.Namespace,
+			"labels":      metadata["labels"],
+			"annotations": metadata["annotations"],
 		},
 		"spec": object{
 			"replicas": 1,
@@ -243,24 +287,8 @@ func (d *Deployer) deployment(worker Worker) object {
 			// Versions never run side by side (publish strategy "replace").
 			"strategy": object{"type": "Recreate"},
 			"template": object{
-				"metadata": object{
-					"labels":      labels,
-					"annotations": object{AnnotationPlanVersion: worker.PlanVersion},
-				},
-				"spec": object{
-					"terminationGracePeriodSeconds": d.Config.TerminationGraceSeconds,
-					"automountServiceAccountToken":  false,
-					"containers": []object{{
-						"name":            "runtime",
-						"image":           d.Config.Image,
-						"imagePullPolicy": pullPolicy,
-						"env":             env,
-						"resources": object{
-							"requests": resources,
-							"limits":   resources,
-						},
-					}},
-				},
+				"metadata": metadata,
+				"spec":     d.podSpec(worker),
 			},
 		},
 	}

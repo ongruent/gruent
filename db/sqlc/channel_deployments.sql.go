@@ -449,6 +449,53 @@ func (q *Queries) ReserveChannelDeployment(ctx context.Context, channelID string
 	return i, err
 }
 
+const resetChannelDeploymentObserved = `-- name: ResetChannelDeploymentObserved :one
+UPDATE app.channel_deployments
+SET observed_status = 'unknown',
+    observed_version = NULL,
+    observed_message = NULL,
+    observed_at = NULL,
+    updated_at = NOW()
+WHERE id = $1
+RETURNING channel_id, space_id, desired_state, desired_version, plan_storage_key, dependency_bundle_version, dependency_bundle_storage_key, routing_version, routing_storage_key, memory_mib, memory_reservation_mib, max_concurrent_executions, max_queued_executions, preparation_status, preparation_error_stage, preparation_error, prepared_at, observed_status, observed_version, observed_message, observed_at, created_at, updated_at, id, environment, worker_id, cpu_millis
+`
+
+// Forgets what the last worker reported, before a new one is deployed.
+func (q *Queries) ResetChannelDeploymentObserved(ctx context.Context, id string) (AppChannelDeployment, error) {
+	row := q.db.QueryRow(ctx, resetChannelDeploymentObserved, id)
+	var i AppChannelDeployment
+	err := row.Scan(
+		&i.ChannelID,
+		&i.SpaceID,
+		&i.DesiredState,
+		&i.DesiredVersion,
+		&i.PlanStorageKey,
+		&i.DependencyBundleVersion,
+		&i.DependencyBundleStorageKey,
+		&i.RoutingVersion,
+		&i.RoutingStorageKey,
+		&i.MemoryMib,
+		&i.MemoryReservationMib,
+		&i.MaxConcurrentExecutions,
+		&i.MaxQueuedExecutions,
+		&i.PreparationStatus,
+		&i.PreparationErrorStage,
+		&i.PreparationError,
+		&i.PreparedAt,
+		&i.ObservedStatus,
+		&i.ObservedVersion,
+		&i.ObservedMessage,
+		&i.ObservedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ID,
+		&i.Environment,
+		&i.WorkerID,
+		&i.CpuMillis,
+	)
+	return i, err
+}
+
 const setChannelDeploymentUnpublished = `-- name: SetChannelDeploymentUnpublished :one
 UPDATE app.channel_deployments
 SET desired_state = 'unpublished',

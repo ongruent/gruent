@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	pb "github.com/ongruent/gruent/libs/protocols/controller"
 	"github.com/ongruent/gruent/services/controller/internal/compiler"
@@ -12,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 // Deployments is the deployment service used by the gRPC API.
@@ -19,6 +21,9 @@ type Deployments interface {
 	Publish(ctx context.Context, channelID, environment string) (deployments.State, error)
 	Unpublish(ctx context.Context, channelID, environment string) (deployments.State, error)
 	Status(ctx context.Context, channelID, environment string) (deployments.State, error)
+	StartSandbox(ctx context.Context, channelID string) (deployments.Session, error)
+	StopSandbox(ctx context.Context, channelID string) (deployments.Session, error)
+	Sandbox(ctx context.Context, channelID string) (deployments.Session, error)
 	TriggerTimer(ctx context.Context, channelID string) (string, error)
 	DeleteDeployments(ctx context.Context, channelID string) error
 	InputTarget(ctx context.Context, channelID string) (*compiler.InputTarget, error)
@@ -143,6 +148,42 @@ func (c *controllerGRPC) InputTarget(ctx context.Context, request *pb.InputTarge
 	}, nil
 }
 
+func (c *controllerGRPC) StartSandbox(ctx context.Context, request *pb.StartSandboxRequest) (*pb.StartSandboxResponse, error) {
+	if request.GetChannelId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "channelId is required")
+	}
+	session, err := c.deployments.StartSandbox(ctx, request.GetChannelId())
+	if err != nil {
+		return nil, grpcError(request.GetChannelId(), err)
+	}
+	return &pb.StartSandboxResponse{Session: sessionToProto(session)}, nil
+}
+
+func (c *controllerGRPC) StopSandbox(ctx context.Context, request *pb.StopSandboxRequest) (*pb.StopSandboxResponse, error) {
+	if request.GetChannelId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "channelId is required")
+	}
+	session, err := c.deployments.StopSandbox(ctx, request.GetChannelId())
+	if err != nil {
+		return nil, grpcError(request.GetChannelId(), err)
+	}
+	return &pb.StopSandboxResponse{Session: sessionToProto(session)}, nil
+}
+
+func (c *controllerGRPC) GetSandbox(ctx context.Context, request *pb.GetSandboxRequest) (*pb.GetSandboxResponse, error) {
+	if request.GetChannelId() == "" {
+		return nil, status.Error(codes.InvalidArgument, "channelId is required")
+	}
+	session, err := c.deployments.Sandbox(ctx, request.GetChannelId())
+	if errors.Is(err, deployments.ErrNotFound) {
+		return &pb.GetSandboxResponse{}, nil
+	}
+	if err != nil {
+		return nil, grpcError(request.GetChannelId(), err)
+	}
+	return &pb.GetSandboxResponse{Session: sessionToProto(session)}, nil
+}
+
 func (c *controllerGRPC) TriggerTimer(ctx context.Context, request *pb.TriggerTimerRequest) (*pb.TriggerTimerResponse, error) {
 	if request.GetChannelId() == "" {
 		return nil, status.Error(codes.InvalidArgument, "channelId is required")
@@ -228,8 +269,15 @@ func grpcError(channelID string, err error) error {
 	switch {
 	case errors.Is(err, deployments.ErrNotFound):
 		return status.Errorf(codes.NotFound, "channel %s not found", channelID)
-	case errors.Is(err, deployments.ErrSandboxNotRunning), errors.Is(err, deployments.ErrNoTimer):
+	case errors.Is(err, deployments.ErrSandboxNotRunning), errors.Is(err, deployments.ErrNoTimer),
+		errors.Is(err, deployments.ErrNoVersion), errors.Is(err, deployments.ErrSandboxUnavailable):
 		return status.Error(codes.FailedPrecondition, err.Error())
+	case errors.Is(err, deployments.ErrSandboxActive):
+		return status.Error(codes.AlreadyExists, err.Error())
+	case errors.Is(err, deployments.ErrSandboxCleanup):
+		return status.Error(codes.Unavailable, err.Error())
+	case errors.Is(err, deployments.ErrSandboxSession):
+		return status.Error(codes.InvalidArgument, err.Error())
 	case errors.As(err, &limitErr):
 		return status.Error(codes.ResourceExhausted, limitErr.Error())
 	case errors.Is(err, deployments.ErrNoAnswer):
@@ -267,6 +315,29 @@ func toProto(state deployments.State) *pb.Deployment {
 	deployment.DependencyBundle = artifactRef(state.DependencyBundle)
 	deployment.Routing = artifactRef(state.Routing)
 	return deployment
+}
+
+func sessionToProto(session deployments.Session) *pb.SandboxSession {
+	return &pb.SandboxSession{
+		Id:             session.ID,
+		ChannelId:      session.ChannelID,
+		DeploymentId:   session.DeploymentID,
+		ChannelVersion: int32(session.ChannelVersion),
+		Status:         session.Status,
+		EndReason:      session.EndReason,
+		FailureReason:  session.FailureReason,
+		StartedAt:      timestamppb.New(session.StartedAt),
+		ReadyAt:        timestamp(session.ReadyAt),
+		ExpiresAt:      timestamp(session.ExpiresAt),
+		EndedAt:        timestamp(session.EndedAt),
+	}
+}
+
+func timestamp(t *time.Time) *timestamppb.Timestamp {
+	if t == nil {
+		return nil
+	}
+	return timestamppb.New(*t)
 }
 
 func artifactRef(ref *deployments.ArtifactRef) *pb.ArtifactRef {

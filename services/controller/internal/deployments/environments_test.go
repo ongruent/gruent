@@ -18,11 +18,19 @@ type fakeRuntimes struct {
 	workers   map[string]runtimes.Worker
 	deployErr error
 	removeErr error
+	// statuses by worker name. Without one, a deployed worker runs and any other is gone.
+	statuses  map[string]runtimes.WorkerStatus
+	statusErr error
+	// onDeploy, if set, runs while a worker is being deployed.
+	onDeploy func()
 }
 
 func (f *fakeRuntimes) Deploy(_ context.Context, worker runtimes.Worker) error {
 	if f.deployErr != nil {
 		return f.deployErr
+	}
+	if f.onDeploy != nil {
+		f.onDeploy()
 	}
 	f.workers[worker.Name] = worker
 	return nil
@@ -36,15 +44,55 @@ func (f *fakeRuntimes) Remove(_ context.Context, name string) error {
 	return nil
 }
 
+func (f *fakeRuntimes) SandboxStatus(_ context.Context, name string) (runtimes.WorkerStatus, error) {
+	if f.statusErr != nil {
+		return runtimes.WorkerStatus{}, f.statusErr
+	}
+	if status, ok := f.statuses[name]; ok {
+		return status, nil
+	}
+	if _, ok := f.workers[name]; !ok {
+		return runtimes.WorkerStatus{Stopped: "gone"}, nil
+	}
+	return runtimes.WorkerStatus{}, nil
+}
+
 const (
 	productionWorker = "deployment-c1-production"
-	sandboxWorker    = "deployment-c1-sandbox"
+	sandboxWorker    = "sandbox-s1" // of the first session
 )
 
+// startSandbox starts a sandbox and returns the state of its deployment.
+func startSandbox(t *testing.T, service *Service, channelID string) State {
+	t.Helper()
+	if service.Runtimes == nil {
+		service.Runtimes = &fakeRuntimes{workers: map[string]runtimes.Worker{}}
+	}
+	session, err := service.StartSandbox(context.Background(), channelID)
+	if err != nil || session.Status != SessionStarting {
+		t.Fatalf("the sandbox did not start: %+v, %v", session, err)
+	}
+	state, err := service.Status(context.Background(), channelID, EnvironmentSandbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+// observe handles a report of the deployment's worker. For a sandbox, that is the latest session's worker.
 func observe(t *testing.T, service *Service, deploymentID, version, status string) (State, error) {
 	t.Helper()
+	sessionID := ""
+	if session, err := service.Sandbox(context.Background(), "c1"); err == nil && session.DeploymentID == deploymentID {
+		sessionID = session.ID
+	}
+	return observeSession(t, service, deploymentID, sessionID, version, status, "")
+}
+
+func observeSession(t *testing.T, service *Service, deploymentID, sessionID, version, status, message string) (State, error) {
+	t.Helper()
 	data, err := json.Marshal(workers.Observation{
-		Kind: workers.KindObservation, DeploymentID: deploymentID, ChannelID: "c1", PlanVersion: version, Status: status,
+		Kind: workers.KindObservation, DeploymentID: deploymentID, SessionID: sessionID, ChannelID: "c1", PlanVersion: version, Status: status, Message: message,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -83,10 +131,7 @@ func TestSandboxNeverChangesProduction(t *testing.T) {
 	}
 
 	source["c1"] = timerChannel(512)
-	sandbox, err := service.Publish(ctx, "c1", EnvironmentSandbox)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sandbox := startSandbox(t, service, "c1")
 	if sandbox.ID == production.ID || sandbox.Worker != sandboxWorker || fake.workers[sandboxWorker].Environment != EnvironmentSandbox {
 		t.Fatalf("unexpected sandbox %+v", sandbox)
 	}
@@ -98,32 +143,36 @@ func TestSandboxNeverChangesProduction(t *testing.T) {
 		}
 		unchanged("a sandbox that reported " + status)
 	}
+	if err := service.ReconcileSessions(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := fake.workers[sandboxWorker]; ok {
+		t.Fatal("the failed sandbox kept its worker")
+	}
+	unchanged("removing a sandbox")
 
 	source["c1"] = timerChannel(1)
-	if _, err := service.Publish(ctx, "c1", EnvironmentSandbox); err == nil {
+	if _, err := service.StartSandbox(ctx, "c1"); err == nil {
 		t.Fatal("expected a compile failure")
 	}
 	unchanged("a sandbox that does not compile")
 
 	source["c1"] = timerChannel(512)
 	fake.deployErr = errors.New("no capacity")
-	var deployErr *DeployError
-	if _, err := service.Publish(ctx, "c1", EnvironmentSandbox); !errors.As(err, &deployErr) {
-		t.Fatalf("expected a deploy failure, got %v", err)
+	if session, err := service.StartSandbox(ctx, "c1"); err != nil || session.Status != SessionFailed {
+		t.Fatalf("expected a failed session, got %+v, %v", session, err)
 	}
 	fake.deployErr = nil
 	unchanged("a sandbox that does not deploy")
 
-	if _, err := service.Unpublish(ctx, "c1", EnvironmentSandbox); err != nil {
+	startSandbox(t, service, "c1")
+	if _, err := service.StopSandbox(ctx, "c1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := fake.workers[sandboxWorker]; ok {
-		t.Fatal("stopping the sandbox kept its worker")
-	}
-	if sandbox, err = observe(t, service, sandbox.ID, sandbox.DesiredVersion(), ObservedStopped); err != nil || sandbox.ObservedStatus != ObservedStopped {
-		t.Fatalf("stop was not recorded: %+v, %v", sandbox, err)
-	}
 	unchanged("stopping a sandbox")
+	if len(fake.workers) != 1 {
+		t.Fatalf("stopping the sandbox kept its worker: %v", fake.workers)
+	}
 }
 
 func TestObservationOfAnotherChannelsDeploymentIsRejected(t *testing.T) {
@@ -150,11 +199,10 @@ func TestDeleteDeploymentsRemovesEveryEnvironment(t *testing.T) {
 	service, files, store, _ := newService(timerChannel(256))
 	fake := &fakeRuntimes{workers: map[string]runtimes.Worker{}}
 	service.Runtimes = fake
-	for _, environment := range []string{EnvironmentProduction, EnvironmentSandbox} {
-		if _, err := service.Publish(ctx, "c1", environment); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := service.Publish(ctx, "c1", EnvironmentProduction); err != nil {
+		t.Fatal(err)
 	}
+	startSandbox(t, service, "c1")
 
 	fake.removeErr = errors.New("unavailable")
 	if err := service.DeleteDeployments(ctx, "c1"); err == nil || len(store.states) != 2 {

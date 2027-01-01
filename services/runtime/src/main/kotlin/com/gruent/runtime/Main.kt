@@ -15,13 +15,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import java.util.concurrent.CountDownLatch
 import kotlin.system.exitProcess
 
 private val log = LoggerFactory.getLogger("com.gruent.runtime")
+
+private const val APPLIED_REPORT_INTERVAL_MS = 15_000L
 
 /**
  * Runtime worker entry point. A worker serves one plan version of one channel; the controller deploys it
@@ -37,7 +41,7 @@ fun main() {
   val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
   val bus: MessageBus = config.natsUrl?.let { NatsMessageBus.connect(it, "runtime-${config.deployment.id}", scope) }
     ?: InMemoryMessageBus(scope).also { log.warn("${RuntimeConfig.NATS_URL} is not set; invocations only flow within this process") }
-  val reporter = ObservationReporter(bus, config.deployment.id, config.channelId, config.planVersion)
+  val reporter = ObservationReporter(bus, config.deployment.id, config.channelId, config.planVersion, config.deployment.sessionId)
 
   val plan = try {
     loadPlan(config)
@@ -74,6 +78,16 @@ fun main() {
 
   worker.start(scope)
   reporter.report(Observation.APPLIED)
+  // A sandbox's session only starts once the controller gets this report, which is lost if no controller is
+  // running. The controller ignores repeated reports.
+  val repeatedReports = config.deployment.sessionId?.let {
+    scope.launch {
+      while (true) {
+        delay(APPLIED_REPORT_INTERVAL_MS)
+        reporter.report(Observation.APPLIED)
+      }
+    }
+  }
 
   // Kubernetes sends SIGTERM when the channel is unpublished or replaced by a new version. Stop admitting
   // work, drain in-flight executions, and report that this version stopped.
@@ -81,7 +95,10 @@ fun main() {
   Runtime.getRuntime().addShutdownHook(
     Thread {
       log.info("Shutting down")
-      runBlocking { worker.stop(config.shutdownGracePeriod) }
+      runBlocking {
+        repeatedReports?.cancelAndJoin()
+        worker.stop(config.shutdownGracePeriod)
+      }
       reporter.report(Observation.STOPPED)
       scope.cancel()
       otel.shutdown()

@@ -3,6 +3,7 @@ package runtimes
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/ongruent/gruent/libs/engine/routing"
 	"github.com/ongruent/gruent/libs/engine/workers"
@@ -22,6 +23,100 @@ type Sandbox struct {
 // VaultTokenSecretName is the name of the Secret with a sandbox worker's own Vault token.
 func VaultTokenSecretName(workerName string) string {
 	return workerName + "-vault"
+}
+
+const sandboxWorkerPrefix = "sandbox-"
+
+// SandboxWorkerName returns the name of a sandbox session's worker. Session IDs are lowercase hex, so they
+// are valid in object names. Each session has its own name, so that starting one never conflicts with the
+// worker of the last, which may still be draining.
+func SandboxWorkerName(sessionID string) string {
+	return sandboxWorkerPrefix + sessionID
+}
+
+func isSandboxWorkerName(name string) bool {
+	return strings.HasPrefix(name, sandboxWorkerPrefix)
+}
+
+// sandboxPod returns a sandbox's worker as a bare Pod. Unlike a Deployment, nothing restarts or replaces it
+// when it exits: the session fails, and the user can start another.
+func (d *Deployer) sandboxPod(worker Worker) object {
+	metadata := podMetadata(worker)
+	metadata["name"], metadata["namespace"] = worker.Name, d.Config.Namespace
+	spec := d.podSpec(worker)
+	spec["restartPolicy"] = "Never"
+	return object{"apiVersion": "v1", "kind": "Pod", "metadata": metadata, "spec": spec}
+}
+
+// WorkerStatus is what the cluster knows about a sandbox's worker. Whether the worker is ready is only known
+// from its own reports.
+type WorkerStatus struct {
+	// Stopped says why the worker doesn't run anymore, for the user. It is empty while the worker exists and
+	// has not exited.
+	Stopped string
+	// Waiting is the cluster's reason why the worker isn't running yet, e.g. ImagePullBackOff.
+	Waiting string
+}
+
+// pod is the part of a Kubernetes Pod that SandboxStatus reads.
+type pod struct {
+	Status struct {
+		Phase      string `json:"phase"`
+		Reason     string `json:"reason"`
+		Conditions []struct {
+			Type   string `json:"type"`
+			Status string `json:"status"`
+			Reason string `json:"reason"`
+		} `json:"conditions"`
+		ContainerStatuses []struct {
+			State struct {
+				Waiting *struct {
+					Reason string `json:"reason"`
+				} `json:"waiting"`
+				Terminated *struct {
+					Reason   string `json:"reason"`
+					ExitCode int    `json:"exitCode"`
+				} `json:"terminated"`
+			} `json:"state"`
+		} `json:"containerStatuses"`
+	} `json:"status"`
+}
+
+// SandboxStatus reads the status of a sandbox's worker.
+func (d *Deployer) SandboxStatus(ctx context.Context, name string) (WorkerStatus, error) {
+	var worker pod
+	exists, err := d.Kube.Get(ctx, workerPath(d.Config.Namespace, name), &worker)
+	if err != nil {
+		return WorkerStatus{}, fmt.Errorf("get sandbox worker: %w", err)
+	}
+	if !exists {
+		return WorkerStatus{Stopped: "the sandbox's worker was removed unexpectedly"}, nil
+	}
+	var status WorkerStatus
+	for _, container := range worker.Status.ContainerStatuses {
+		if terminated := container.State.Terminated; terminated != nil {
+			if terminated.Reason == "OOMKilled" {
+				return WorkerStatus{Stopped: "the sandbox's worker ran out of memory"}, nil
+			}
+			status.Stopped = fmt.Sprintf("the sandbox's worker exited unexpectedly (exit code %d)", terminated.ExitCode)
+		}
+		if waiting := container.State.Waiting; waiting != nil {
+			status.Waiting = waiting.Reason
+		}
+	}
+	if phase := worker.Status.Phase; phase == "Failed" || phase == "Succeeded" {
+		if reason := worker.Status.Reason; reason != "" {
+			status.Stopped = fmt.Sprintf("the cluster stopped the sandbox's worker (%s)", reason)
+		} else if status.Stopped == "" {
+			status.Stopped = "the sandbox's worker exited unexpectedly"
+		}
+	}
+	for _, condition := range worker.Status.Conditions {
+		if condition.Type == "PodScheduled" && condition.Status == "False" {
+			status.Waiting = condition.Reason
+		}
+	}
+	return status, nil
 }
 
 func isSandbox(worker Worker) bool {
